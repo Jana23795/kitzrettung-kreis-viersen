@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="theme-color" content="#1a1a1a" />
+<title>Kitzrettung – Kreis Viersen</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', sans-serif; background: #1a1a1a; color: #fff; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  #header { background: #1a1a1a; padding: 6px 10px; border-bottom: 2px solid #4CAF50; flex-shrink: 0; }
+  .hdr-top, .hdr-sub { display: flex; align-items: center; gap: 8px; }
+  .hdr-sub { margin-top: 5px; }
+  #header .logo { font-size: 20px; }
+  #header h1 { font-size: 14px; font-weight: 700; flex: 1; line-height: 1.2; }
+  #header h1 span { color: #4CAF50; font-size: 11px; font-weight: 400; display: block; }
+  #hegering-select { width: auto; flex: 1; padding: 5px 8px; font-size: 12px; }
+  #user-label { font-size: 11px; color: #aaa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+  .hdr-btn { background: #2a2a2a; color: #fff; border: 1px solid #444; border-radius: 8px; padding: 6px 9px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .hdr-btn:active { transform: scale(0.95); }
+  #map { flex: 1; }
+  #map-controls { position: absolute; top: calc(var(--hdr-h, 90px) + 10px); left: 10px; z-index: 1200; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+  #map-controls .map-btn { pointer-events: all; background: rgba(20,20,20,0.85); color: #fff; border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; padding: 10px 12px; font-size: 12px; font-weight: 800; cursor: pointer; min-width: 140px; text-align: left; }
+  #info-box { position: absolute; bottom: 110px; left: 50%; transform: translateX(-50%); background: rgba(20,20,20,0.93); border: 2px solid #4CAF50; border-radius: 12px; padding: 10px 18px; text-align: center; z-index: 1000; min-width: 200px; max-width: 300px; pointer-events: none; }
+  #info-box .revier-name { font-size: 18px; font-weight: 800; color: #4CAF50; }
+  #info-box .revier-sub { font-size: 11px; color: #aaa; margin-top: 2px; }
+  #bottom-bar { position: absolute; bottom: 0; left: 0; right: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; padding-bottom: 12px; pointer-events: none; }
+  #main-btns, #secondary-btns { display: flex; gap: 10px; pointer-events: all; flex-wrap: wrap; justify-content: center; }
+  #main-btns { margin-bottom: 8px; }
+  #kitz-btn, #einsatz-btn { color: #fff; border: none; border-radius: 50px; padding: 13px 20px; font-size: 14px; font-weight: 800; cursor: pointer; }
+  #kitz-btn { background: #E65100; box-shadow: 0 4px 15px rgba(230,81,0,0.5); }
+  #einsatz-btn { background: #4CAF50; box-shadow: 0 4px 15px rgba(76,175,80,0.4); }
+  #kitz-toggle-btn, #kitz-refresh-btn, #kitz-add-btn, #locate-btn { background: #222; color: #fff; border: 1px solid #555; border-radius: 50px; padding: 10px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  #kitz-toggle-btn.on { border-color: #E65100; box-shadow: 0 0 0 2px rgba(230,81,0,0.25); }
+  .overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 2000; align-items: center; justify-content: center; padding: 12px; }
+  .overlay.open { display: flex; }
+  .modal { background: #1e1e1e; border: 2px solid #4CAF50; border-radius: 16px; width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; padding: 18px; }
+  .modal.small { max-width: 360px; }
+  .modal h2 { font-size: 15px; font-weight: 800; color: #4CAF50; margin-bottom: 14px; text-align: center; }
+  .form-section { font-size: 10px; font-weight: 700; color: #4CAF50; text-transform: uppercase; letter-spacing: 1px; margin: 12px 0 5px; }
+  .form-row { display: flex; gap: 8px; margin-bottom: 7px; }
+  .form-row > div { flex: 1; }
+  label { font-size: 11px; color: #aaa; margin-bottom: 2px; display: block; }
+  label .req { color: #ff5722; }
+  input, select, textarea { width: 100%; background: #2a2a2a; border: 1px solid #444; border-radius: 8px; color: #fff; padding: 8px 11px; font-size: 13px; font-family: 'Segoe UI', sans-serif; outline: none; }
+  input:focus, select:focus, textarea:focus { border-color: #4CAF50; }
+  input.error, select.error { border-color: #ff5722; }
+  select option { background: #2a2a2a; }
+  textarea { resize: vertical; min-height: 55px; }
+  .num-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .num-grid input { text-align: center; }
+  .checklist { max-height: 130px; overflow-y: auto; background: #2a2a2a; border: 1px solid #444; border-radius: 8px; padding: 6px 10px; }
+  .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #fff; padding: 4px 0; margin: 0; }
+  .chk input { width: auto; }
+  .hint { font-size: 11px; color: #888; margin-top: 4px; }
+  .btn-row { display: flex; gap: 10px; margin-top: 16px; }
+  .btn-primary { flex: 1; background: #4CAF50; color: #fff; border: none; border-radius: 10px; padding: 12px; font-size: 14px; font-weight: 800; cursor: pointer; }
+  .btn-primary:disabled { opacity: 0.6; }
+  .btn-cancel { background: #333; color: #aaa; border: 1px solid #444; border-radius: 10px; padding: 12px 16px; font-size: 13px; cursor: pointer; }
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .stat-card { background: #2a2a2a; border-radius: 10px; padding: 12px; text-align: center; border: 1px solid #333; }
+  .stat-card.highlight { border-color: #4CAF50; background: #1B3A1B; }
+  .stat-val { font-size: 28px; font-weight: 900; color: #4CAF50; }
+  .stat-card.highlight .stat-val { color: #81C784; }
+  .stat-lbl { font-size: 11px; color: #aaa; margin-top: 2px; }
+  #pdf-modal { background: #1e1e1e; border: 2px solid #4CAF50; border-radius: 16px; width: 100%; max-width: 95vw; max-height: 92vh; display: flex; flex-direction: column; padding: 14px; }
+  #pdf-modal h2 { font-size: 14px; font-weight: 800; color: #4CAF50; margin-bottom: 10px; text-align: center; }
+  #pdf-frame { flex: 1; border: none; border-radius: 8px; min-height: 70vh; background: #fff; }
+  .auth-panel { display: none; flex-direction: column; gap: 8px; }
+  .auth-box { max-width: 380px; }
+  .auth-msg { font-size: 12px; color: #FFB74D; min-height: 16px; margin-bottom: 8px; text-align: center; }
+  .link-btn { background: none; border: none; color: #81C784; font-size: 12px; cursor: pointer; text-decoration: underline; padding: 4px; }
+  #toast { display: none; position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); background: #4CAF50; color: #fff; border-radius: 10px; padding: 11px 22px; font-weight: 700; font-size: 13px; z-index: 3000; box-shadow: 0 4px 20px rgba(0,0,0,0.4); max-width: 90vw; text-align: center; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  .leaflet-popup-content-wrapper { background: #1a1a1a; color: #fff; border: 2px solid #4CAF50; border-radius: 10px; }
+  .leaflet-popup-tip { background: #1a1a1a; }
+  .leaflet-popup-content { font-size: 14px; font-weight: 700; color: #4CAF50; margin: 8px 12px; }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div class="hdr-top">
+    <div class="logo">🦌</div>
+    <h1>Kitzrettung Kreis Viersen <span id="hegering-titel">Anmeldung erforderlich</span></h1>
+    <button class="hdr-btn" onclick="oeffneStatistik()">📊 Statistik</button>
+    <button class="hdr-btn" onclick="oeffneGenehmigung()">📄 Genehmigung</button>
+  </div>
+  <div class="hdr-sub">
+    <select id="hegering-select" title="Hegering wählen" aria-label="Hegering wählen"></select>
+    <span id="user-label"></span>
+    <button class="hdr-btn" onclick="abmelden()">Abmelden</button>
+  </div>
+</div>
+
+<div id="map"></div>
+
+<div id="map-controls">
+  <button class="map-btn" onclick="toggleLayer()" id="layer-btn">🛰️ Luftbild</button>
+  <button class="map-btn" onclick="locateMe()">📍 Wo bin ich?</button>
+</div>
+
+<div id="info-box">
+  <div class="revier-name" id="revier-name">Standort unbekannt</div>
+  <div class="revier-sub" id="revier-sub">GPS aktivieren, um das Revier zu ermitteln</div>
+</div>
+
+<div id="bottom-bar">
+  <div id="main-btns">
+    <button id="kitz-btn" onclick="oeffneMeldung()">🦌 Kitz gefunden!</button>
+    <button id="einsatz-btn" onclick="oeffneEinsatz()">📋 Einsatz eintragen</button>
+  </div>
+  <div id="secondary-btns">
+    <button id="kitz-toggle-btn" onclick="toggleKitzLayer()">🦌 Kitzfunde</button>
+    <button id="kitz-refresh-btn" onclick="refreshKitzFunde()">↻ Aktualisieren</button>
+    <button id="kitz-add-btn" onclick="startKitzNachtrag()">➕ Nachtragen</button>
+  </div>
+</div>
+
+<!-- Anmeldung, Registrierung, Passwort, Hinweise -->
+<div id="auth-overlay" class="overlay">
+  <div class="modal auth-box">
+    <h2>🦌 Kitzrettung</h2>
+    <div id="auth-msg" class="auth-msg"></div>
+
+    <div class="auth-panel" data-panel="login">
+      <label>E-Mail</label><input type="email" id="l-email" autocomplete="email" />
+      <label>Passwort</label><input type="password" id="l-pw" autocomplete="current-password" />
+      <div class="btn-row"><button class="btn-primary" onclick="anmelden()">Anmelden</button></div>
+      <button class="link-btn" onclick="zeigePanel('register')">Neu hier? Konto erstellen</button>
+      <button class="link-btn" onclick="zeigePanel('forgot')">Passwort vergessen</button>
+    </div>
+
+    <div class="auth-panel" data-panel="register">
+      <label>Anzeigename (z. B. Vorname Nachname)</label><input type="text" id="r-name" />
+      <label>E-Mail</label><input type="email" id="r-email" autocomplete="email" />
+      <label>Passwort (mind. 8 Zeichen)</label><input type="password" id="r-pw" autocomplete="new-password" />
+      <div class="btn-row"><button class="btn-primary" onclick="registrieren()">Konto erstellen</button></div>
+      <button class="link-btn" onclick="zeigePanel('login')">Zurück zur Anmeldung</button>
+    </div>
+
+    <div class="auth-panel" data-panel="forgot">
+      <label>E-Mail</label><input type="email" id="f-email" autocomplete="email" />
+      <div class="btn-row"><button class="btn-primary" onclick="passwortVergessen()">Link senden</button></div>
+      <button class="link-btn" onclick="zeigePanel('login')">Zurück zur Anmeldung</button>
+    </div>
+
+    <div class="auth-panel" data-panel="newpw">
+      <label>Neues Passwort (mind. 8 Zeichen)</label><input type="password" id="n-pw" autocomplete="new-password" />
+      <div class="btn-row"><button class="btn-primary" onclick="neuesPasswortSpeichern()">Speichern</button></div>
+    </div>
+
+    <div class="auth-panel" data-panel="hint">
+      <div class="btn-row"><button class="btn-cancel" onclick="abmelden()">Abmelden</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- Einsatz-Formular -->
+<div id="modal-overlay" class="overlay">
+  <div class="modal">
+    <h2>📋 Einsatz protokollieren</h2>
+
+    <div class="form-section">📅 Einsatz</div>
+    <div class="form-row">
+      <div><label>Datum <span class="req">*</span></label><input type="date" id="f-datum" /></div>
+      <div><label>Revier</label>
+        <select id="f-revier"></select>
+      </div>
+    </div>
+    <div class="form-row"><div><label>Einsatzort (Feldname / Beschreibung) <span class="req">*</span></label><input type="text" id="f-ort" placeholder="z. B. Acker nördlich Wekeln" /></div></div>
+
+    <div class="form-section">👥 Personen</div>
+    <label>Anwesende Piloten <span class="req">*</span></label>
+    <div class="checklist" id="f-piloten-liste"></div>
+    <label style="margin-top:8px">Anwesende Pächter</label>
+    <div class="checklist" id="f-paechter-liste"></div>
+
+    <div class="form-section">🦌 Einsatzdaten</div>
+    <div class="form-row">
+      <div><label>Kitze gerettet</label><input type="number" id="f-kitze" min="0" value="0" /></div>
+      <div><label>Fläche (ha) <span class="req">*</span></label><input type="number" id="f-flaeche" min="0" step="0.1" /></div>
+      <div><label>Flugzeit (Min.) <span class="req">*</span></label><input type="number" id="f-flugzeit" min="0" step="1" /></div>
+    </div>
+
+    <div class="form-section">🐾 Wildsichtungen</div>
+    <div class="num-grid">
+      <div><label>Ricken</label><input type="number" id="f-ricken" min="0" value="0" /></div>
+      <div><label>Böcke</label><input type="number" id="f-boecke" min="0" value="0" /></div>
+      <div><label>Fasane</label><input type="number" id="f-fasane" min="0" value="0" /></div>
+      <div><label>Hasen</label><input type="number" id="f-hasen" min="0" value="0" /></div>
+      <div><label>Kaninchen</label><input type="number" id="f-kaninchen" min="0" value="0" /></div>
+      <div><label>Sonstiges</label><input type="number" id="f-sonstiges" min="0" value="0" /></div>
+    </div>
+
+    <div class="form-section">🌤️ Wetter & Bemerkungen</div>
+    <div class="form-row"><div><label>Wetter <span class="req">*</span></label>
+      <select id="f-wetter">
+        <option value="">– bitte wählen –</option>
+        <option value="Sonnig">Sonnig</option><option value="Bewoelkt">Bewölkt</option><option value="Nebel">Nebel</option><option value="Wind">Wind</option><option value="Regen">Regen</option>
+      </select></div></div>
+    <div class="form-row"><div><label>Bemerkungen</label><textarea id="f-bemerkungen" placeholder="Besonderheiten, Störungen, Hinweise …"></textarea></div></div>
+
+    <div class="btn-row">
+      <button class="btn-cancel" onclick="schliesse('modal-overlay')">Abbrechen</button>
+      <button class="btn-primary" id="btn-submit" onclick="submitEinsatz()">✅ Einsatz speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- Kitzfund melden (GPS beim Speichern) -->
+<div id="melding-overlay" class="overlay">
+  <div class="modal small">
+    <h2>🦌 Kitzfund melden</h2>
+    <div class="form-section">🦌 Typ</div>
+    <select id="mk-typ">
+      <option value="gesichert">🔴 Gesichert (nicht mobil)</option>
+      <option value="rausgetrieben">🟢 Rausgetrieben (mobil)</option>
+    </select>
+    <div class="form-section">🔢 Anzahl Kitze</div>
+    <input type="number" id="mk-anzahl" min="1" value="1" />
+    <div class="form-section">👤 Gemeldet von <span class="req">*</span></div>
+    <input type="text" id="mk-gemeldet" placeholder="z. B. Jana Roeder" />
+    <div class="form-section">📝 Notiz</div>
+    <textarea id="mk-notiz" placeholder="Besonderheiten (optional)"></textarea>
+    <div class="btn-row">
+      <button class="btn-cancel" onclick="schliesse('melding-overlay')">Abbrechen</button>
+      <button class="btn-primary" onclick="submitMeldung()">📍 GPS & Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- Kitzfund nachtragen (Tap auf Karte) -->
+<div id="nachtrag-overlay" class="overlay">
+  <div class="modal small">
+    <h2>➕ Kitzfund nachtragen</h2>
+    <div class="form-section">📅 Wann?</div>
+    <div class="form-row">
+      <div><label>Datum <span class="req">*</span></label><input type="date" id="nt-datum" /></div>
+      <div><label>Uhrzeit</label><input type="time" id="nt-uhrzeit" /></div>
+    </div>
+    <div class="form-section">🦌 Typ</div>
+    <select id="nt-typ">
+      <option value="gesichert">🔴 Gesichert (nicht mobil)</option>
+      <option value="rausgetrieben">🟢 Rausgetrieben (mobil)</option>
+    </select>
+    <div class="form-section">🔢 Anzahl Kitze</div>
+    <input type="number" id="nt-anzahl" min="1" value="1" />
+    <div class="form-section">👤 Gemeldet von <span class="req">*</span></div>
+    <input type="text" id="nt-gemeldet" placeholder="z. B. Jana Roeder" />
+    <div class="form-section">📝 Notiz</div>
+    <textarea id="nt-notiz" placeholder="Besonderheiten (optional)"></textarea>
+    <div class="btn-row">
+      <button class="btn-cancel" onclick="schliesse('nachtrag-overlay')">Abbrechen</button>
+      <button class="btn-primary" onclick="submitNachtrag()">✅ Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- Statistik -->
+<div id="stats-overlay" class="overlay">
+  <div class="modal small">
+    <h2 id="stats-titel">📊 Saison-Statistik</h2>
+    <div class="hint" style="text-align:center;margin-bottom:10px" id="stats-hegering"></div>
+    <div class="stat-grid">
+      <div class="stat-card highlight"><div class="stat-val" id="s-kitze">–</div><div class="stat-lbl">🦌 Kitze gerettet</div></div>
+      <div class="stat-card highlight"><div class="stat-val" id="s-einsaetze">–</div><div class="stat-lbl">✈️ Einsätze</div></div>
+      <div class="stat-card"><div class="stat-val" id="s-flaeche">–</div><div class="stat-lbl">📐 Hektar abgesucht</div></div>
+      <div class="stat-card"><div class="stat-val" id="s-flugzeit">–</div><div class="stat-lbl">⏱️ Flugstunden</div></div>
+      <div class="stat-card"><div class="stat-val" id="s-hasen">–</div><div class="stat-lbl">🐇 Hasen</div></div>
+      <div class="stat-card"><div class="stat-val" id="s-fasane">–</div><div class="stat-lbl">🦃 Fasane</div></div>
+    </div>
+    <button class="btn-cancel" style="width:100%" onclick="schliesse('stats-overlay')">Schließen</button>
+  </div>
+</div>
+
+<!-- Genehmigung (PDF aus eigener Datei) -->
+<div id="pdf-overlay" class="overlay">
+  <div id="pdf-modal">
+    <h2>📄 Flugbetrieb-Genehmigung 2025</h2>
+    <iframe id="pdf-frame" src="about:blank"></iframe>
+    <a class="btn-primary" style="display:block;text-align:center;text-decoration:none;margin-top:10px;padding:11px" href="assets/genehmigung.pdf" target="_blank" rel="noopener">📥 PDF öffnen / herunterladen</a>
+    <button class="btn-cancel" style="width:100%;margin-top:8px" onclick="schliesse('pdf-overlay')">Schließen</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+
+<script>
+// ── Konfiguration ─────────────────────────────────────────────────────
+const SUPABASE_URL = 'https://mtapgvziskgygvgxsssr.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_0Zo1VocyQ9Ha2-iYJ2wRqQ_A6mF6s4N'; // öffentlicher Publishable Key, NICHT der Secret Key
+const WETTER_HINWEIS = 'Bitte alle Pflichtfelder ausfüllen!';
+
+// ── Zustand ───────────────────────────────────────────────────────────
+let sb = null;
+let me = null;              // eigene Zeile aus personen
+let hegeringe = [];         // [{id,name}]
+let aktiv = null;           // aktiver Hegering {id,name}
+let reviere = [];           // [{id,name,farbe,geojson}]
+let kitzVisible = false;
+let nachtragActive = false;
+let pendingLatLng = null;
+let locationMarker = null;
+let isSatellite = false;
+let recoveryMode = false;
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+function fehlerText(err) { return (err && err.message) ? err.message : String(err); }
+function isoDatum(d) {
+  // lokales Datum, nicht UTC (vermeidet Tagesverschiebung nach Mitternacht)
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function intWert(id) { return Math.max(0, parseInt($(id).value, 10) || 0); }
+function appUrl() { return window.location.href.split('#')[0].split('?')[0]; }
+
+function showToast(msg, color) {
+  const t = $('toast');
+  t.textContent = msg; t.style.background = color || '#4CAF50'; t.style.display = 'block';
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => { t.style.display = 'none'; }, 3800);
+}
+function schliesse(id) { $(id).classList.remove('open'); }
+function oeffne(id) { $(id).classList.add('open'); }
+document.querySelectorAll('.overlay').forEach(o => o.addEventListener('click', e => { if (e.target === o && o.id !== 'auth-overlay') o.classList.remove('open'); }));
+
+// ── Karte ─────────────────────────────────────────────────────────────
+const map = L.map('map', { zoomControl: true }).setView([51.27, 6.54], 13);
+const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 });
+const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '© Esri', maxZoom: 19 });
+osmLayer.addTo(map);
+const revierLayer = L.layerGroup().addTo(map);
+const kitzLayer = L.layerGroup();
+
+function toggleLayer() {
+  if (isSatellite) { map.removeLayer(satelliteLayer); osmLayer.addTo(map); $('layer-btn').textContent = '🛰️ Luftbild'; }
+  else { map.removeLayer(osmLayer); satelliteLayer.addTo(map); $('layer-btn').textContent = '🗺️ Straßenkarte'; }
+  isSatellite = !isSatellite;
+}
+
+function isPointInPolygon(point, ring) {
+  const x = point[0], y = point[1]; let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function revierAt(lat, lng) {
+  return reviere.find(r => r.geojson && r.geojson.coordinates && isPointInPolygon([lng, lat], r.geojson.coordinates[0])) || null;
+}
+
+function zeichneReviere() {
+  revierLayer.clearLayers();
+  if (!reviere.length) return;
+  const fc = { type: 'FeatureCollection', features: reviere.map(r => ({ type: 'Feature', properties: { id: r.id, name: r.name, farbe: r.farbe || '#4CAF50' }, geometry: r.geojson })) };
+  const geo = L.geoJSON(fc, {
+    style: f => ({ color: f.properties.farbe, weight: 3, opacity: 1, fillColor: f.properties.farbe, fillOpacity: 0.18 }),
+    onEachFeature: (feature, layer) => {
+      const { id, name, farbe } = feature.properties;
+      const center = layer.getBounds().getCenter();
+      L.marker(center, { interactive: false, icon: L.divIcon({ className: '', html: `<div style="background:${farbe};color:#fff;font-weight:800;font-size:12px;padding:3px 9px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.6);">${escapeHtml(name)}</div>` }) }).addTo(revierLayer);
+      layer.on('click', () => { setRevierInfo(name, farbe); $('f-revier').value = id; });
+    }
+  });
+  geo.addTo(revierLayer);
+  map.fitBounds(geo.getBounds(), { padding: [40, 40] });
+}
+function setRevierInfo(name, farbe) {
+  $('revier-name').textContent = name;
+  $('revier-name').style.color = farbe || '#4CAF50';
+  $('revier-sub').textContent = `✅ Hegering ${aktiv ? aktiv.name : ''} · Kreis Viersen`;
+  $('info-box').style.borderColor = farbe || '#4CAF50';
+}
+
+// ── GPS ───────────────────────────────────────────────────────────────
+function locateMe() {
+  if (!navigator.geolocation) { showToast('❌ GPS nicht verfügbar', '#c62828'); return; }
+  $('revier-sub').textContent = '⏳ GPS wird ermittelt …';
+  navigator.geolocation.getCurrentPosition(pos => {
+    const lat = pos.coords.latitude, lng = pos.coords.longitude;
+    if (locationMarker) map.removeLayer(locationMarker);
+    locationMarker = L.circleMarker([lat, lng], { radius: 10, fillColor: '#1E88E5', color: '#fff', weight: 3, fillOpacity: 1 }).addTo(map).bindPopup('📍 Du bist hier').openPopup();
+    map.setView([lat, lng], 14);
+    const r = revierAt(lat, lng);
+    if (r) { setRevierInfo(r.name, r.farbe); $('revier-sub').textContent = '✅ Du bist in diesem Revier'; $('f-revier').value = r.id; }
+    else { $('revier-name').textContent = 'Außerhalb'; $('revier-sub').textContent = 'Kein Revier dieses Hegerings an diesem Standort'; }
+  }, () => { $('revier-sub').textContent = '❌ GPS nicht verfügbar'; }, { enableHighAccuracy: true, timeout: 10000 });
+}
+
+// ── Anmeldung ─────────────────────────────────────────────────────────
+function zeigePanel(name, msg) {
+  document.querySelectorAll('.auth-panel').forEach(p => { p.style.display = p.dataset.panel === name ? 'flex' : 'none'; });
+  $('auth-msg').textContent = msg || '';
+  oeffne('auth-overlay');
+}
+function schliesseAuth() { schliesse('auth-overlay'); }
+
+async function anmelden() {
+  const email = $('l-email').value.trim(), pw = $('l-pw').value;
+  if (!email || !pw) { $('auth-msg').textContent = 'Bitte E-Mail und Passwort eingeben.'; return; }
+  const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+  if (error) $('auth-msg').textContent = 'Anmeldung fehlgeschlagen: ' + error.message;
+}
+async function registrieren() {
+  const name = $('r-name').value.trim(), email = $('r-email').value.trim(), pw = $('r-pw').value;
+  if (!name) { $('auth-msg').textContent = 'Bitte einen Anzeigenamen eingeben.'; return; }
+  if (!email) { $('auth-msg').textContent = 'Bitte eine E-Mail-Adresse eingeben.'; return; }
+  if (pw.length < 8) { $('auth-msg').textContent = 'Das Passwort braucht mindestens 8 Zeichen.'; return; }
+  const { error } = await sb.auth.signUp({ email, password: pw, options: { data: { anzeigename: name }, emailRedirectTo: appUrl() } });
+  if (error) { $('auth-msg').textContent = 'Registrierung fehlgeschlagen: ' + error.message; return; }
+  zeigePanel('login', 'Fast geschafft: Wir haben dir eine Bestätigungs-Mail geschickt. Klicke auf den Link und melde dich danach an.');
+}
+async function passwortVergessen() {
+  const email = $('f-email').value.trim();
+  if (!email) { $('auth-msg').textContent = 'Bitte deine E-Mail-Adresse eingeben.'; return; }
+  await sb.auth.resetPasswordForEmail(email, { redirectTo: appUrl() });
+  zeigePanel('login', 'Falls die Adresse bekannt ist, haben wir dir einen Link zum Zurücksetzen geschickt.');
+}
+async function neuesPasswortSpeichern() {
+  const pw = $('n-pw').value;
+  if (pw.length < 8) { $('auth-msg').textContent = 'Das Passwort braucht mindestens 8 Zeichen.'; return; }
+  const { error } = await sb.auth.updateUser({ password: pw });
+  if (error) { $('auth-msg').textContent = 'Speichern fehlgeschlagen: ' + error.message; return; }
+  recoveryMode = false;
+  await sb.auth.signOut();
+  location.reload();
+}
+async function abmelden() {
+  if (sb) await sb.auth.signOut();
+  location.reload();
+}
+
+async function handleSession(session) {
+  if (!session) { me = null; zeigePanel('login'); return; }
+  if (!session.user.email_confirmed_at) {
+    zeigePanel('hint', 'Bitte bestätige zuerst deine E-Mail-Adresse. Danach melde dich mit „Abmelden“ und erneut an.');
+    return;
+  }
+  const { data, error } = await sb.from('personen').select('id, anzeigename, rolle, heimat_hegering_id').eq('user_id', session.user.id).maybeSingle();
+  if (error) { zeigePanel('hint', 'Profil konnte nicht geladen werden: ' + error.message); return; }
+  if (!data) { zeigePanel('hint', 'Dein Profil fehlt noch. Bitte melde dich bei einem Admin.'); return; }
+  me = data;
+  if (me.rolle === 'gast') { zeigePanel('hint', 'Dein Konto wartet auf die Freischaltung durch einen Admin.'); return; }
+
+  schliesseAuth();
+  $('user-label').textContent = me.anzeigename;
+  try {
+    const { data: hd, error: he } = await sb.from('hegeringe').select('id, name').order('name');
+    if (he) throw he;
+    hegeringe = hd;
+    $('hegering-select').innerHTML = hegeringe.map(h => `<option value="${h.id}">${escapeHtml(h.name)}</option>`).join('');
+    const start = hegeringe.find(h => h.id === me.heimat_hegering_id) || hegeringe[0];
+    if (!start) { showToast('Keine Hegeringe gefunden', '#E65100'); return; }
+    await ladePersonen();
+    await wechselHegering(start.id);
+  } catch (err) {
+    showToast('⚠️ Daten konnten nicht geladen werden: ' + fehlerText(err), '#c62828');
+  }
+}
+
+// ── Daten laden ───────────────────────────────────────────────────────
+async function wechselHegering(id) {
+  aktiv = hegeringe.find(h => h.id === id) || null;
+  if (!aktiv) return;
+  $('hegering-select').value = aktiv.id;
+  $('hegering-titel').textContent = 'Hegering ' + aktiv.name;
+  $('revier-sub').textContent = 'GPS aktivieren, um das Revier zu ermitteln';
+  await Promise.all([ladeReviere(), ladePaechter(), ladeKitzfunde()]);
+}
+async function ladeReviere() {
+  const { data, error } = await sb.from('reviere').select('id, name, farbe, geojson').eq('hegering_id', aktiv.id).order('name');
+  if (error) { showToast('⚠️ Reviere konnten nicht geladen werden: ' + error.message, '#E65100'); return; }
+  reviere = data || [];
+  zeichneReviere();
+  $('f-revier').innerHTML = '<option value="">– wählen –</option>' + reviere.map(r => `<option value="${r.id}">${escapeHtml(r.name)}</option>`).join('');
+}
+async function ladePersonen() {
+  const { data, error } = await sb.from('personen_oeffentlich').select('id, anzeigename, rolle').in('rolle', ['admin', 'pilot']).order('anzeigename');
+  if (error) { showToast('⚠️ Personenliste konnte nicht geladen werden', '#E65100'); return; }
+  window.personenListe = data || [];
+  setzePilotenAuswahl();
+}
+function setzePilotenAuswahl() {
+  $('f-piloten-liste').innerHTML = (window.personenListe || []).map(p =>
+    `<label class="chk"><input type="checkbox" value="${p.id}" ${me && p.id === me.id ? 'checked' : ''}> ${escapeHtml(p.anzeigename)}</label>`).join('') || '<div class="hint">Keine Piloten gefunden.</div>';
+}
+async function ladePaechter() {
+  const { data, error } = await sb.from('paechter').select('id, name').eq('hegering_id', aktiv.id).order('name');
+  if (error) { showToast('⚠️ Pächter konnten nicht geladen werden', '#E65100'); return; }
+  $('f-paechter-liste').innerHTML = (data && data.length)
+    ? data.map(p => `<label class="chk"><input type="checkbox" value="${p.id}"> ${escapeHtml(p.name)}</label>`).join('')
+    : '<div class="hint">Noch keine Pächter in diesem Hegering.</div>';
+}
+
+// ── Kitzfunde ─────────────────────────────────────────────────────────
+function addKitzMarker(item) {
+  const lat = Number(item.lat), lng = Number(item.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  const gesichert = item.typ === 'gesichert';
+  const color = gesichert ? '#E53935' : '#43A047';
+  const icon = L.divIcon({ className: '', iconAnchor: [9, 9], html: `<div style="width:18px;height:18px;border-radius:999px;background:${color};border:2px solid rgba(255,255,255,0.9);box-shadow:0 3px 10px rgba(0,0,0,0.45);"></div>` });
+  const datum = item.fund_datum ? new Date(item.fund_datum + 'T00:00:00').toLocaleDateString('de-DE') : '';
+  const uhr = item.fund_uhrzeit ? String(item.fund_uhrzeit).slice(0, 5) : '';
+  const zeile = (label, wert) => wert ? `<div style="margin-top:4px;">${label} ${escapeHtml(wert)}</div>` : '';
+  const popup = `<div style="font-weight:800;color:${color};margin-bottom:6px;">🦌 Kitzfund – ${gesichert ? '🔴 Gesichert' : '🟢 Rausgetrieben'}</div>` +
+    `<div style="color:#ccc;font-size:12px;">${escapeHtml([datum, uhr].filter(Boolean).join(' · '))}</div>` +
+    `<div style="margin-top:4px;">🔢 <b>Anzahl:</b> ${Number(item.anzahl) || 1}</div>` +
+    zeile('📍 <b>Revier:</b>', item.revier && item.revier.name) +
+    zeile('📝 <b>Notiz:</b>', item.notiz) +
+    zeile('👤 <b>Gemeldet von:</b>', item.gemeldet_von_text);
+  L.marker([lat, lng], { icon }).bindPopup(popup).addTo(kitzLayer);
+}
+async function ladeKitzfunde() {
+  kitzLayer.clearLayers();
+  if (!aktiv) return;
+  const jahr = new Date().getFullYear();
+  const { data, error } = await sb.from('kitzfunde')
+    .select('id, fund_datum, fund_uhrzeit, lat, lng, typ, anzahl, notiz, gemeldet_von_text, revier:reviere(name)')
+    .eq('hegering_id', aktiv.id)
+    .gte('fund_datum', `${jahr}-01-01`).lte('fund_datum', `${jahr}-12-31`)
+    .order('fund_datum', { ascending: false });
+  if (error) { showToast('⚠️ Kitzfunde konnten nicht geladen werden: ' + error.message, '#E65100'); return; }
+  (data || []).forEach(addKitzMarker);
+  if (kitzVisible && !map.hasLayer(kitzLayer)) kitzLayer.addTo(map);
+}
+function setKitzSichtbar(an) {
+  kitzVisible = an;
+  $('kitz-toggle-btn').classList.toggle('on', an);
+  if (an) kitzLayer.addTo(map); else map.removeLayer(kitzLayer);
+}
+function toggleKitzLayer() { setKitzSichtbar(!kitzVisible); }
+async function refreshKitzFunde() {
+  await ladeKitzfunde();
+  showToast('↻ Kitzfunde aktualisiert', '#333');
+}
+async function speichereKitzfund({ datum, uhrzeit, typ, lat, lng, anzahl, notiz, gemeldet }) {
+  const rev = revierAt(lat, lng);
+  const { error } = await sb.from('kitzfunde').insert({
+    hegering_id: aktiv.id, revier_id: rev ? rev.id : null,
+    fund_datum: datum, fund_uhrzeit: uhrzeit || null, lat, lng, typ, anzahl,
+    notiz: notiz || null, gemeldet_von_text: gemeldet
+  });
+  if (error) throw error;
+}
+async function nachKitzfundAktualisieren() {
+  await ladeKitzfunde();
+  if (!kitzVisible) setKitzSichtbar(true);
+}
+
+function oeffneMeldung() {
+  if (!aktiv) { showToast('Bitte zuerst einen Hegering wählen', '#E65100'); return; }
+  $('mk-typ').value = 'gesichert';
+  $('mk-anzahl').value = '1';
+  $('mk-gemeldet').value = me ? me.anzeigename : '';
+  $('mk-notiz').value = '';
+  oeffne('melding-overlay');
+}
+function submitMeldung() {
+  const typ = $('mk-typ').value, anzahl = parseInt($('mk-anzahl').value, 10);
+  const notiz = $('mk-notiz').value.trim(), gemeldet = $('mk-gemeldet').value.trim();
+  if (!gemeldet) { showToast('⚠️ Bitte „Gemeldet von“ ausfüllen', '#E65100'); return; }
+  if (!(anzahl >= 1)) { showToast('⚠️ Anzahl mindestens 1', '#E65100'); return; }
+  schliesse('melding-overlay');
+  showToast('⏳ Standort wird ermittelt …', '#333');
+  if (!navigator.geolocation) { showToast('❌ GPS nicht verfügbar', '#c62828'); return; }
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const now = new Date();
+    try {
+      await speichereKitzfund({ datum: isoDatum(now), uhrzeit: now.toTimeString().slice(0, 5), typ,
+        lat: pos.coords.latitude, lng: pos.coords.longitude, anzahl, notiz, gemeldet });
+      showToast('🦌 Kitzfund gespeichert!', '#E65100');
+      await nachKitzfundAktualisieren();
+    } catch (err) {
+      showToast('❌ Kitzfund konnte nicht gespeichert werden: ' + fehlerText(err), '#c62828');
+    }
+  }, () => showToast('❌ GPS nicht verfügbar', '#c62828'), { enableHighAccuracy: true, timeout: 10000 });
+}
+
+function startKitzNachtrag() {
+  if (!aktiv) { showToast('Bitte zuerst einen Hegering wählen', '#E65100'); return; }
+  nachtragActive = true;
+  pendingLatLng = null;
+  showToast('➕ Tippe auf die Karte, um den Fundort zu setzen', '#E65100');
+}
+map.on('click', e => {
+  if (!nachtragActive) return;
+  nachtragActive = false;
+  pendingLatLng = e.latlng;
+  const now = new Date();
+  $('nt-datum').value = isoDatum(now);
+  $('nt-uhrzeit').value = now.toTimeString().slice(0, 5);
+  $('nt-typ').value = 'gesichert';
+  $('nt-anzahl').value = '1';
+  $('nt-gemeldet').value = me ? me.anzeigename : '';
+  $('nt-notiz').value = '';
+  oeffne('nachtrag-overlay');
+});
+async function submitNachtrag() {
+  if (!pendingLatLng) { schliesse('nachtrag-overlay'); return; }
+  const datum = $('nt-datum').value, gemeldet = $('nt-gemeldet').value.trim();
+  const anzahl = parseInt($('nt-anzahl').value, 10);
+  if (!datum) { showToast('⚠️ Bitte ein Datum auswählen', '#E65100'); return; }
+  if (!gemeldet) { showToast('⚠️ Bitte „Gemeldet von“ ausfüllen', '#E65100'); return; }
+  if (!(anzahl >= 1)) { showToast('⚠️ Anzahl mindestens 1', '#E65100'); return; }
+  try {
+    await speichereKitzfund({ datum, uhrzeit: $('nt-uhrzeit').value, typ: $('nt-typ').value,
+      lat: pendingLatLng.lat, lng: pendingLatLng.lng, anzahl, notiz: $('nt-notiz').value.trim(), gemeldet });
+    schliesse('nachtrag-overlay');
+    pendingLatLng = null;
+    showToast('🦌 Kitzfund nachgetragen!', '#E65100');
+    await nachKitzfundAktualisieren();
+  } catch (err) {
+    showToast('❌ Kitzfund konnte nicht gespeichert werden: ' + fehlerText(err), '#c62828');
+  }
+}
+
+// ── Einsatz ───────────────────────────────────────────────────────────
+function oeffneEinsatz() {
+  if (!aktiv) { showToast('Bitte zuerst einen Hegering wählen', '#E65100'); return; }
+  ['f-ort', 'f-flaeche', 'f-flugzeit', 'f-bemerkungen'].forEach(id => $(id).value = '');
+  $('f-wetter').value = '';
+  $('f-datum').value = isoDatum(new Date());
+  ['f-kitze', 'f-ricken', 'f-boecke', 'f-fasane', 'f-hasen', 'f-kaninchen', 'f-sonstiges'].forEach(id => $(id).value = 0);
+  $('f-revier').value = '';
+  setzePilotenAuswahl();
+  document.querySelectorAll('#f-paechter-liste input').forEach(i => i.checked = false);
+  document.querySelectorAll('#modal-overlay .error').forEach(el => el.classList.remove('error'));
+  oeffne('modal-overlay');
+}
+async function submitEinsatz() {
+  const datum = $('f-datum').value, ort = $('f-ort').value.trim();
+  const flaeche = $('f-flaeche').value, flugzeit = $('f-flugzeit').value, wetter = $('f-wetter').value;
+  const piloten = [...$('f-piloten-liste').querySelectorAll('input:checked')].map(i => i.value);
+  const paechter = [...$('f-paechter-liste').querySelectorAll('input:checked')].map(i => i.value);
+
+  let ok = true;
+  [['f-datum', datum], ['f-ort', ort], ['f-flaeche', flaeche], ['f-flugzeit', flugzeit], ['f-wetter', wetter]].forEach(([id, val]) => {
+    const bad = !val; $(id).classList.toggle('error', bad); if (bad) ok = false;
+  });
+  if (!ok) { showToast('⚠️ ' + WETTER_HINWEIS, '#E65100'); return; }
+  if (!piloten.length) { showToast('⚠️ Bitte mindestens einen Piloten auswählen', '#E65100'); return; }
+
+  const btn = $('btn-submit');
+  btn.textContent = '⏳ Wird gespeichert …'; btn.disabled = true;
+  let einsatzId = null;
+  try {
+    const { data: einsatz, error } = await sb.from('einsaetze').insert({
+      hegering_id: aktiv.id, revier_id: $('f-revier').value || null, datum, einsatzort: ort,
+      kitze_gerettet: intWert('f-kitze'), ricken: intWert('f-ricken'), boecke: intWert('f-boecke'),
+      fasane: intWert('f-fasane'), hasen: intWert('f-hasen'), kaninchen: intWert('f-kaninchen'), sonst_wild: intWert('f-sonstiges'),
+      flaeche_ha: Number(flaeche), flugzeit_min: parseInt(flugzeit, 10), wetter,
+      bemerkungen: $('f-bemerkungen').value.trim() || null
+    }).select('id').single();
+    if (error) throw error;
+    einsatzId = einsatz.id;
+
+    const { error: e1 } = await sb.from('einsatz_piloten').insert(piloten.map(pid => ({ einsatz_id: einsatzId, person_id: pid })));
+    if (e1) throw e1;
+    if (paechter.length) {
+      const { error: e2 } = await sb.from('einsatz_paechter').insert(paechter.map(pid => ({ einsatz_id: einsatzId, paechter_id: pid })));
+      if (e2) throw e2;
+    }
+    schliesse('modal-overlay');
+    showToast('✅ Einsatz gespeichert!', '#4CAF50');
+  } catch (err) {
+    const hinweis = einsatzId ? ' (Der Einsatz selbst ist gespeichert; bitte Personen prüfen oder einen Admin informieren.)' : '';
+    showToast('❌ Fehler: ' + fehlerText(err) + hinweis, '#c62828');
+  } finally {
+    btn.textContent = '✅ Einsatz speichern'; btn.disabled = false;
+  }
+}
+
+// ── Statistik ─────────────────────────────────────────────────────────
+async function oeffneStatistik() {
+  if (!aktiv) { showToast('Bitte zuerst einen Hegering wählen', '#E65100'); return; }
+  const jahr = new Date().getFullYear();
+  $('stats-titel').textContent = `📊 Saison-Statistik ${jahr}`;
+  $('stats-hegering').textContent = 'Hegering ' + aktiv.name;
+  ['s-kitze', 's-einsaetze', 's-flaeche', 's-flugzeit', 's-hasen', 's-fasane'].forEach(id => $(id).textContent = '…');
+  oeffne('stats-overlay');
+  const { data, error } = await sb.from('einsaetze')
+    .select('datum, kitze_gerettet, hasen, fasane, flaeche_ha, flugzeit_min')
+    .eq('hegering_id', aktiv.id).gte('datum', `${jahr}-01-01`).lte('datum', `${jahr}-12-31`);
+  if (error) {
+    ['s-kitze', 's-einsaetze', 's-flaeche', 's-flugzeit', 's-hasen', 's-fasane'].forEach(id => $(id).textContent = '–');
+    showToast('⚠️ Statistik konnte nicht geladen werden: ' + error.message, '#E65100');
+    return;
+  }
+  const summe = k => data.reduce((a, r) => a + Number(r[k] || 0), 0);
+  $('s-kitze').textContent = summe('kitze_gerettet');
+  $('s-einsaetze').textContent = data.length;
+  $('s-flaeche').textContent = summe('flaeche_ha').toFixed(1);
+  $('s-flugzeit').textContent = (Math.round(summe('flugzeit_min') / 60 * 10) / 10) + 'h';
+  $('s-hasen').textContent = summe('hasen');
+  $('s-fasane').textContent = summe('fasane');
+}
+
+// ── Genehmigung ───────────────────────────────────────────────────────
+function oeffneGenehmigung() {
+  const url = 'assets/genehmigung.pdf';
+  if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) { window.open(url, '_blank'); return; }
+  $('pdf-frame').src = url;
+  oeffne('pdf-overlay');
+}
+
+// ── Start ─────────────────────────────────────────────────────────────
+function initHeaderHoehe() {
+  document.documentElement.style.setProperty('--hdr-h', $('header').offsetHeight + 'px');
+}
+window.addEventListener('resize', initHeaderHoehe);
+initHeaderHoehe();
+
+$('hegering-select').addEventListener('change', e => wechselHegering(e.target.value));
+
+function init() {
+  if (SUPABASE_PUBLISHABLE_KEY.startsWith('HIER_')) {
+    zeigePanel('hint', '⚙️ Konfiguration unvollständig: Bitte den öffentlichen Anon-Key in index.html eintragen.');
+    return;
+  }
+  if (!window.supabase) {
+    zeigePanel('hint', 'Die Datenbank-Bibliothek konnte nicht geladen werden. Bitte Seite neu laden.');
+    return;
+  }
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+  sb.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') { recoveryMode = true; zeigePanel('newpw', 'Bitte vergib ein neues Passwort.'); return; }
+    if (recoveryMode) return;
+    // Erst nach dem Callback laden, sonst blockiert der Auth-Client
+    setTimeout(() => handleSession(session), 0);
+  });
+}
+init();
+</script>
+</body>
+</html>
