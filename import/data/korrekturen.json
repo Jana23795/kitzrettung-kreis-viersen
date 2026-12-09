@@ -1,6 +1,6 @@
 {
-  "namen_schreibweise": {"Jansen": "Janßen", "Janssen": "Janßen"},
-  "vornamen_alias": {"Tobi": "Tobias"},
-  "einsatz_datum": [{"ort": "Kellermann", "von": "2026-06-14", "auf": "2026-06-13"}],
-  "anzahl": [{"gemeldet_am": "2026-06-22T11:51:20.297Z", "anzahl": 2}]
+  "namen_schreibweise": {},
+  "vornamen_alias": {},
+  "einsatz_datum": [],
+  "anzahl": []
 }
