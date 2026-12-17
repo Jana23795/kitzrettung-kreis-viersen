@@ -82,6 +82,8 @@
   .revier-wahl-btn { display: block; width: 100%; text-align: left; background: #2a2a2a; color: #fff; border: 1px solid #444; border-left-width: 6px; border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 700; cursor: pointer; margin-bottom: 8px; }
   .revier-wahl-btn:hover { border-color: #4CAF50; }
   .rw-pacht { display: block; font-size: 12px; font-weight: 400; color: #aaa; margin-top: 3px; }
+  button#user-label { background: none; border: none; font-family: inherit; padding: 0; cursor: pointer; text-decoration: underline dotted; }
+  button#user-label:focus-visible { outline: 2px solid #81C784; outline-offset: 2px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   .leaflet-popup-content-wrapper { background: #1a1a1a; color: #fff; border: 2px solid #4CAF50; border-radius: 10px; }
   .leaflet-popup-tip { background: #1a1a1a; }
@@ -100,7 +102,7 @@
   <div class="hdr-sub">
     <select id="hegering-select" title="Hegering wählen" aria-label="Hegering wählen"></select>
     <select id="saison-select" title="Saison wählen" aria-label="Saison wählen"></select>
-    <span id="user-label"></span>
+    <button type="button" id="user-label" title="Mein Profil" onclick="oeffneProfil()"></button>
     <button class="hdr-btn" onclick="abmelden()">Abmelden</button>
   </div>
 </div>
@@ -185,8 +187,8 @@
     <div class="form-section">👥 Personen</div>
     <label>Anwesende Piloten <span class="req">*</span></label>
     <div class="checklist" id="f-piloten-liste"></div>
-    <label style="margin-top:8px">Anwesende Pächter</label>
-    <div class="checklist" id="f-paechter-liste"></div>
+    <label style="margin-top:8px">Anwesende Pächter / Vertreter</label>
+    <input type="text" id="f-paechter-text" placeholder="z. B. Christian Janßen, Vertretung Karl Heyer" />
 
     <div class="form-section">🦌 Einsatzdaten</div>
     <div class="form-row">
@@ -303,6 +305,25 @@
     <div class="hint" id="revier-wahl-hinweis" style="text-align:center;margin-bottom:12px"></div>
     <div id="revier-wahl-liste"></div>
     <button class="btn-cancel" style="width:100%;margin-top:4px" onclick="revierWahlAntwort(null)">Abbrechen</button>
+  </div>
+</div>
+
+<!-- Mein Profil -->
+<div id="profil-overlay" class="overlay">
+  <div class="modal small">
+    <h2>👤 Mein Profil</h2>
+    <div class="form-section">Anzeigename</div>
+    <input type="text" id="p-name" autocomplete="name" />
+    <div class="form-section">🏠 Heimat-Hegering</div>
+    <select id="p-heimat"></select>
+    <div class="hint">Mit diesem Hegering öffnet die App beim nächsten Start.</div>
+    <div class="form-section">📱 Handynummer (freiwillig)</div>
+    <input type="tel" id="p-handy" autocomplete="tel" placeholder="z. B. 0171 1234567" />
+    <label class="chk" style="margin-top:8px"><input type="checkbox" id="p-handy-freigabe" /> Für andere Piloten sichtbar</label>
+    <div class="btn-row">
+      <button class="btn-cancel" onclick="schliesse('profil-overlay')">Abbrechen</button>
+      <button class="btn-primary" onclick="speichereProfil()">Speichern</button>
+    </div>
   </div>
 </div>
 
@@ -497,7 +518,7 @@ async function handleSession(session) {
     zeigePanel('hint', 'Bitte bestätige zuerst deine E-Mail-Adresse. Danach melde dich mit „Abmelden“ und erneut an.');
     return;
   }
-  const { data, error } = await sb.from('personen').select('id, anzeigename, rolle, heimat_hegering_id').eq('user_id', session.user.id).maybeSingle();
+  const { data, error } = await sb.from('personen').select('id, anzeigename, rolle, heimat_hegering_id, handynummer, handynummer_freigabe').eq('user_id', session.user.id).maybeSingle();
   if (error) { zeigePanel('hint', 'Profil konnte nicht geladen werden: ' + error.message); return; }
   if (!data) { zeigePanel('hint', 'Dein Profil fehlt noch. Bitte melde dich bei einem Admin.'); return; }
   me = data;
@@ -526,7 +547,7 @@ async function wechselHegering(id) {
   $('hegering-select').value = aktiv.id;
   $('hegering-titel').textContent = 'Hegering ' + aktiv.name;
   $('revier-sub').textContent = 'GPS aktivieren, um das Revier zu ermitteln';
-  await Promise.all([ladeReviere(), ladePaechter(), ladeKitzfunde()]);
+  await Promise.all([ladeReviere(), ladeKitzfunde()]);
 }
 async function ladeReviere() {
   const { data, error } = await sb.from('reviere').select('id, name, farbe, geojson, paechter_hinweis').eq('hegering_id', aktiv.id).order('name');
@@ -545,15 +566,6 @@ function setzePilotenAuswahl() {
   $('f-piloten-liste').innerHTML = (window.personenListe || []).map(p =>
     `<label class="chk"><input type="checkbox" value="${p.id}" ${me && p.id === me.id ? 'checked' : ''}> ${escapeHtml(p.anzeigename)}</label>`).join('') || '<div class="hint">Keine Piloten gefunden.</div>';
 }
-async function ladePaechter() {
-  const { data, error } = await sb.from('paechter').select('id, name').eq('hegering_id', aktiv.id).order('name');
-  if (error) { showToast('⚠️ Pächter konnten nicht geladen werden', '#E65100'); return; }
-  $('f-paechter-liste').innerHTML = (data && data.length)
-    ? data.map(p => `<label class="chk"><input type="checkbox" value="${p.id}"> ${escapeHtml(p.name)}</label>`).join('')
-    : '<div class="hint">Noch keine Pächter in diesem Hegering.</div>';
-}
-
-// ── Kitzfunde ─────────────────────────────────────────────────────────
 // ── Saisons & Kitzfunde ───────────────────────────────────────────────
 const SAISON_START = 2026;
 const JAHR_FORM = { 2026: '50%', 2027: '3px' };     // Markierungsform je Saison (Kreis = 2026, Quadrat = 2027)
@@ -733,7 +745,7 @@ function oeffneEinsatz() {
   ['f-kitze', 'f-ricken', 'f-boecke', 'f-fasane', 'f-hasen', 'f-kaninchen', 'f-sonstiges'].forEach(id => $(id).value = 0);
   $('f-revier').value = '';
   setzePilotenAuswahl();
-  document.querySelectorAll('#f-paechter-liste input').forEach(i => i.checked = false);
+  $('f-paechter-text').value = '';
   document.querySelectorAll('#modal-overlay .error').forEach(el => el.classList.remove('error'));
   oeffne('modal-overlay');
 }
@@ -741,7 +753,6 @@ async function submitEinsatz() {
   const datum = $('f-datum').value, ort = $('f-ort').value.trim();
   const flaeche = $('f-flaeche').value, flugzeit = $('f-flugzeit').value, wetter = $('f-wetter').value;
   const piloten = [...$('f-piloten-liste').querySelectorAll('input:checked')].map(i => i.value);
-  const paechter = [...$('f-paechter-liste').querySelectorAll('input:checked')].map(i => i.value);
 
   let ok = true;
   [['f-datum', datum], ['f-ort', ort], ['f-flaeche', flaeche], ['f-flugzeit', flugzeit], ['f-wetter', wetter]].forEach(([id, val]) => {
@@ -759,17 +770,14 @@ async function submitEinsatz() {
       kitze_gerettet: intWert('f-kitze'), ricken: intWert('f-ricken'), boecke: intWert('f-boecke'),
       fasane: intWert('f-fasane'), hasen: intWert('f-hasen'), kaninchen: intWert('f-kaninchen'), sonst_wild: intWert('f-sonstiges'),
       flaeche_ha: Number(flaeche), flugzeit_min: parseInt(flugzeit, 10), wetter,
-      bemerkungen: $('f-bemerkungen').value.trim() || null
+      bemerkungen: $('f-bemerkungen').value.trim() || null,
+      paechter_text: $('f-paechter-text').value.trim() || null
     }).select('id').single();
     if (error) throw error;
     einsatzId = einsatz.id;
 
     const { error: e1 } = await sb.from('einsatz_piloten').insert(piloten.map(pid => ({ einsatz_id: einsatzId, person_id: pid })));
     if (e1) throw e1;
-    if (paechter.length) {
-      const { error: e2 } = await sb.from('einsatz_paechter').insert(paechter.map(pid => ({ einsatz_id: einsatzId, paechter_id: pid })));
-      if (e2) throw e2;
-    }
     schliesse('modal-overlay');
     showToast('✅ Einsatz gespeichert!', '#4CAF50');
   } catch (err) {
@@ -811,6 +819,32 @@ function oeffneGenehmigung() {
   if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) { window.open(url, '_blank'); return; }
   $('pdf-frame').src = url;
   oeffne('pdf-overlay');
+}
+
+// ── Profil ────────────────────────────────────────────────────────────
+function oeffneProfil() {
+  if (!me) return;
+  $('p-name').value = me.anzeigename || '';
+  $('p-heimat').innerHTML = '<option value="">– keiner –</option>' + hegeringe.map(h => `<option value="${h.id}">${escapeHtml(h.name)}</option>`).join('');
+  $('p-heimat').value = me.heimat_hegering_id || '';
+  $('p-handy').value = me.handynummer || '';
+  $('p-handy-freigabe').checked = !!me.handynummer_freigabe;
+  oeffne('profil-overlay');
+}
+async function speichereProfil() {
+  const name = $('p-name').value.trim();
+  const handy = $('p-handy').value.trim() || null;
+  const heimat = $('p-heimat').value || null;
+  const freigabe = $('p-handy-freigabe').checked;
+  if (!name) { showToast('⚠️ Bitte einen Namen eingeben', '#E65100'); return; }
+  const { error } = await sb.from('personen')
+    .update({ anzeigename: name, handynummer: handy, handynummer_freigabe: freigabe, heimat_hegering_id: heimat })
+    .eq('id', me.id);
+  if (error) { showToast('❌ Profil konnte nicht gespeichert werden: ' + error.message, '#c62828'); return; }
+  me = { ...me, anzeigename: name, handynummer: handy, handynummer_freigabe: freigabe, heimat_hegering_id: heimat };
+  $('user-label').textContent = name;
+  schliesse('profil-overlay');
+  showToast('✅ Profil gespeichert', '#4CAF50');
 }
 
 // ── Start ─────────────────────────────────────────────────────────────
