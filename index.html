@@ -74,6 +74,14 @@
   .auth-msg { font-size: 12px; color: #FFB74D; min-height: 16px; margin-bottom: 8px; text-align: center; }
   .link-btn { background: none; border: none; color: #81C784; font-size: 12px; cursor: pointer; text-decoration: underline; padding: 4px; }
   #toast { display: none; position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); background: #4CAF50; color: #fff; border-radius: 10px; padding: 11px 22px; font-weight: 700; font-size: 13px; z-index: 3000; box-shadow: 0 4px 20px rgba(0,0,0,0.4); max-width: 90vw; text-align: center; }
+  #saison-select { width: auto; padding: 5px 8px; font-size: 12px; }
+  .kitz-toggles { display: contents; }
+  .kitz-toggle { background: #222; color: #fff; border: 1px solid #555; border-radius: 50px; padding: 10px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .kitz-toggle.on { border-color: #E65100; box-shadow: 0 0 0 2px rgba(230,81,0,0.25); }
+  .kitz-toggle:focus-visible, .revier-wahl-btn:focus-visible { outline: 2px solid #81C784; outline-offset: 2px; }
+  .revier-wahl-btn { display: block; width: 100%; text-align: left; background: #2a2a2a; color: #fff; border: 1px solid #444; border-left-width: 6px; border-radius: 10px; padding: 10px 12px; font-size: 14px; font-weight: 700; cursor: pointer; margin-bottom: 8px; }
+  .revier-wahl-btn:hover { border-color: #4CAF50; }
+  .rw-pacht { display: block; font-size: 12px; font-weight: 400; color: #aaa; margin-top: 3px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   .leaflet-popup-content-wrapper { background: #1a1a1a; color: #fff; border: 2px solid #4CAF50; border-radius: 10px; }
   .leaflet-popup-tip { background: #1a1a1a; }
@@ -91,6 +99,7 @@
   </div>
   <div class="hdr-sub">
     <select id="hegering-select" title="Hegering wählen" aria-label="Hegering wählen"></select>
+    <select id="saison-select" title="Saison wählen" aria-label="Saison wählen"></select>
     <span id="user-label"></span>
     <button class="hdr-btn" onclick="abmelden()">Abmelden</button>
   </div>
@@ -114,7 +123,7 @@
     <button id="einsatz-btn" onclick="oeffneEinsatz()">📋 Einsatz eintragen</button>
   </div>
   <div id="secondary-btns">
-    <button id="kitz-toggle-btn" onclick="toggleKitzLayer()">🦌 Kitzfunde</button>
+    <div id="kitz-toggles" class="kitz-toggles"></div>
     <button id="kitz-refresh-btn" onclick="refreshKitzFunde()">↻ Aktualisieren</button>
     <button id="kitz-add-btn" onclick="startKitzNachtrag()">➕ Nachtragen</button>
   </div>
@@ -280,10 +289,20 @@
 <!-- Genehmigung (PDF aus eigener Datei) -->
 <div id="pdf-overlay" class="overlay">
   <div id="pdf-modal">
-    <h2>📄 Flugbetrieb-Genehmigung 2025</h2>
+    <h2>📄 Flugbetrieb-Genehmigung</h2>
     <iframe id="pdf-frame" src="about:blank"></iframe>
     <a class="btn-primary" style="display:block;text-align:center;text-decoration:none;margin-top:10px;padding:11px" href="assets/genehmigung.pdf" target="_blank" rel="noopener">📥 PDF öffnen / herunterladen</a>
     <button class="btn-cancel" style="width:100%;margin-top:8px" onclick="schliesse('pdf-overlay')">Schließen</button>
+  </div>
+</div>
+
+<!-- Revier-Auswahl bei Überschneidung -->
+<div id="revier-wahl-overlay" class="overlay">
+  <div class="modal small">
+    <h2>📍 Welches Revier?</h2>
+    <div class="hint" id="revier-wahl-hinweis" style="text-align:center;margin-bottom:12px"></div>
+    <div id="revier-wahl-liste"></div>
+    <button class="btn-cancel" style="width:100%;margin-top:4px" onclick="revierWahlAntwort(null)">Abbrechen</button>
   </div>
 </div>
 
@@ -293,7 +312,7 @@
 <script>
 // ── Konfiguration ─────────────────────────────────────────────────────
 const SUPABASE_URL = 'https://mtapgvziskgygvgxsssr.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_0Zo1VocyQ9Ha2-iYJ2wRqQ_A6mF6s4N'; // öffentlicher Publishable Key, NICHT der Secret Key
+const SUPABASE_PUBLISHABLE_KEY = 'HIER_PUBLISHABLE_KEY_EINTRAGEN'; // öffentlicher Publishable Key, NICHT der Secret Key
 const WETTER_HINWEIS = 'Bitte alle Pflichtfelder ausfüllen!';
 
 // ── Zustand ───────────────────────────────────────────────────────────
@@ -302,7 +321,6 @@ let me = null;              // eigene Zeile aus personen
 let hegeringe = [];         // [{id,name}]
 let aktiv = null;           // aktiver Hegering {id,name}
 let reviere = [];           // [{id,name,farbe,geojson}]
-let kitzVisible = false;
 let nachtragActive = false;
 let pendingLatLng = null;
 let locationMarker = null;
@@ -332,7 +350,7 @@ function showToast(msg, color) {
 }
 function schliesse(id) { $(id).classList.remove('open'); }
 function oeffne(id) { $(id).classList.add('open'); }
-document.querySelectorAll('.overlay').forEach(o => o.addEventListener('click', e => { if (e.target === o && o.id !== 'auth-overlay') o.classList.remove('open'); }));
+document.querySelectorAll('.overlay').forEach(o => o.addEventListener('click', e => { if (e.target === o && o.id !== 'auth-overlay') { if (o.id === 'revier-wahl-overlay') revierWahlAntwort(null); else o.classList.remove('open'); } }));
 
 // ── Karte ─────────────────────────────────────────────────────────────
 const map = L.map('map', { zoomControl: true }).setView([51.27, 6.54], 13);
@@ -340,7 +358,6 @@ const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png
 const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '© Esri', maxZoom: 19 });
 osmLayer.addTo(map);
 const revierLayer = L.layerGroup().addTo(map);
-const kitzLayer = L.layerGroup();
 
 function toggleLayer() {
   if (isSatellite) { map.removeLayer(satelliteLayer); osmLayer.addTo(map); $('layer-btn').textContent = '🛰️ Luftbild'; }
@@ -356,8 +373,32 @@ function isPointInPolygon(point, ring) {
   }
   return inside;
 }
-function revierAt(lat, lng) {
-  return reviere.find(r => r.geojson && r.geojson.coordinates && isPointInPolygon([lng, lat], r.geojson.coordinates[0])) || null;
+function revierenAt(lat, lng) {
+  return reviere.filter(r => r.geojson && r.geojson.coordinates && isPointInPolygon([lng, lat], r.geojson.coordinates[0]));
+}
+
+// Bei Überschneidung mehrerer Reviere: Auswahlfenster, liefert Promise mit dem gewählten Revier (oder null)
+let revierWahlResolve = null;
+function revierWahlAntwort(revier) {
+  schliesse('revier-wahl-overlay');
+  const resolve = revierWahlResolve;
+  revierWahlResolve = null;
+  if (resolve) resolve(revier);
+}
+function waehleRevier(lat, lng) {
+  const treffer = revierenAt(lat, lng);
+  if (treffer.length <= 1) return Promise.resolve(treffer[0] || null);
+  return new Promise(resolve => {
+    if (revierWahlResolve) revierWahlResolve(null);
+    revierWahlResolve = resolve;
+    $('revier-wahl-hinweis').textContent = 'Dieser Standort liegt in mehreren Revieren. Bitte das richtige Revier wählen:';
+    $('revier-wahl-liste').innerHTML = treffer.map(r =>
+      `<button type="button" class="revier-wahl-btn" data-id="${escapeHtml(r.id)}" style="border-left-color:${escapeHtml(r.farbe || '#4CAF50')}">` +
+      `${escapeHtml(r.name)}${r.paechter_hinweis ? `<span class="rw-pacht">Pächter: ${escapeHtml(r.paechter_hinweis)}</span>` : ''}</button>`).join('');
+    oeffne('revier-wahl-overlay');
+    const erster = $('revier-wahl-liste').querySelector('button');
+    if (erster) erster.focus();
+  });
 }
 
 function zeichneReviere() {
@@ -387,14 +428,23 @@ function setRevierInfo(name, farbe) {
 function locateMe() {
   if (!navigator.geolocation) { showToast('❌ GPS nicht verfügbar', '#c62828'); return; }
   $('revier-sub').textContent = '⏳ GPS wird ermittelt …';
-  navigator.geolocation.getCurrentPosition(pos => {
+  navigator.geolocation.getCurrentPosition(async pos => {
     const lat = pos.coords.latitude, lng = pos.coords.longitude;
     if (locationMarker) map.removeLayer(locationMarker);
     locationMarker = L.circleMarker([lat, lng], { radius: 10, fillColor: '#1E88E5', color: '#fff', weight: 3, fillOpacity: 1 }).addTo(map).bindPopup('📍 Du bist hier').openPopup();
     map.setView([lat, lng], 14);
-    const r = revierAt(lat, lng);
-    if (r) { setRevierInfo(r.name, r.farbe); $('revier-sub').textContent = '✅ Du bist in diesem Revier'; $('f-revier').value = r.id; }
-    else { $('revier-name').textContent = 'Außerhalb'; $('revier-sub').textContent = 'Kein Revier dieses Hegerings an diesem Standort'; }
+    const r = await waehleRevier(lat, lng);
+    if (r) {
+      setRevierInfo(r.name, r.farbe);
+      $('revier-sub').textContent = '✅ Du bist in diesem Revier' + (r.paechter_hinweis ? ' · Pächter: ' + r.paechter_hinweis : '');
+      $('f-revier').value = r.id;
+    } else if (!revierenAt(lat, lng).length) {
+      $('revier-name').textContent = 'Außerhalb';
+      $('revier-sub').textContent = 'Kein Revier dieses Hegerings an diesem Standort';
+    } else {
+      $('revier-name').textContent = 'Unklar';
+      $('revier-sub').textContent = 'Revier noch nicht gewählt';
+    }
   }, () => { $('revier-sub').textContent = '❌ GPS nicht verfügbar'; }, { enableHighAccuracy: true, timeout: 10000 });
 }
 
@@ -479,7 +529,7 @@ async function wechselHegering(id) {
   await Promise.all([ladeReviere(), ladePaechter(), ladeKitzfunde()]);
 }
 async function ladeReviere() {
-  const { data, error } = await sb.from('reviere').select('id, name, farbe, geojson').eq('hegering_id', aktiv.id).order('name');
+  const { data, error } = await sb.from('reviere').select('id, name, farbe, geojson, paechter_hinweis').eq('hegering_id', aktiv.id).order('name');
   if (error) { showToast('⚠️ Reviere konnten nicht geladen werden: ' + error.message, '#E65100'); return; }
   reviere = data || [];
   zeichneReviere();
@@ -504,48 +554,97 @@ async function ladePaechter() {
 }
 
 // ── Kitzfunde ─────────────────────────────────────────────────────────
+// ── Saisons & Kitzfunde ───────────────────────────────────────────────
+const SAISON_START = 2026;
+const JAHR_FORM = { 2026: '50%', 2027: '3px' };     // Markierungsform je Saison (Kreis = 2026, Quadrat = 2027)
+let saison = new Date().getFullYear();               // automatisch das aktuelle Kalenderjahr
+const kitzLayerJahr = {};                            // { 2026: L.layerGroup, ... }
+const kitzSichtbar = new Set();                      // eingeblendete Saisons (mehrere gleichzeitig möglich)
+
+function saisonJahre() {
+  const bis = Math.max(2027, new Date().getFullYear(), saison);
+  const jahre = [];
+  for (let j = SAISON_START; j <= bis; j++) jahre.push(j);
+  return jahre;
+}
+function initSaison() {
+  const sel = $('saison-select');
+  sel.innerHTML = saisonJahre().map(j => `<option value="${j}">Saison ${j}</option>`).join('');
+  sel.value = saison;
+  sel.addEventListener('change', e => {
+    saison = Number(e.target.value);
+    if ($('stats-overlay').classList.contains('open')) oeffneStatistik();
+  });
+}
+function baueKitzToggles() {
+  const box = $('kitz-toggles');
+  saisonJahre().forEach(j => {
+    kitzLayerJahr[j] = L.layerGroup();
+    const b = document.createElement('button');
+    b.id = 'kitz-toggle-' + j;
+    b.type = 'button';
+    b.className = 'kitz-toggle';
+    b.textContent = '🦌 Kitzfunde ' + j;
+    b.setAttribute('aria-pressed', 'false');
+    b.addEventListener('click', () => toggleKitzLayer(j));
+    box.appendChild(b);
+  });
+}
 function addKitzMarker(item) {
   const lat = Number(item.lat), lng = Number(item.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  const jahr = Number(String(item.fund_datum || '').slice(0, 4));
+  const layer = kitzLayerJahr[jahr];
+  if (!layer) return;
   const gesichert = item.typ === 'gesichert';
   const color = gesichert ? '#E53935' : '#43A047';
-  const icon = L.divIcon({ className: '', iconAnchor: [9, 9], html: `<div style="width:18px;height:18px;border-radius:999px;background:${color};border:2px solid rgba(255,255,255,0.9);box-shadow:0 3px 10px rgba(0,0,0,0.45);"></div>` });
+  const form = JAHR_FORM[jahr] || '50%';
+  const icon = L.divIcon({ className: '', iconAnchor: [9, 9], html: `<div style="width:18px;height:18px;border-radius:${form};background:${color};border:2px solid rgba(255,255,255,0.9);box-shadow:0 3px 10px rgba(0,0,0,0.45);"></div>` });
   const datum = item.fund_datum ? new Date(item.fund_datum + 'T00:00:00').toLocaleDateString('de-DE') : '';
   const uhr = item.fund_uhrzeit ? String(item.fund_uhrzeit).slice(0, 5) : '';
   const zeile = (label, wert) => wert ? `<div style="margin-top:4px;">${label} ${escapeHtml(wert)}</div>` : '';
   const popup = `<div style="font-weight:800;color:${color};margin-bottom:6px;">🦌 Kitzfund – ${gesichert ? '🔴 Gesichert' : '🟢 Rausgetrieben'}</div>` +
     `<div style="color:#ccc;font-size:12px;">${escapeHtml([datum, uhr].filter(Boolean).join(' · '))}</div>` +
+    `<div style="margin-top:4px;">🗓️ <b>Saison:</b> ${jahr}</div>` +
     `<div style="margin-top:4px;">🔢 <b>Anzahl:</b> ${Number(item.anzahl) || 1}</div>` +
     zeile('📍 <b>Revier:</b>', item.revier && item.revier.name) +
     zeile('📝 <b>Notiz:</b>', item.notiz) +
     zeile('👤 <b>Gemeldet von:</b>', item.gemeldet_von_text);
-  L.marker([lat, lng], { icon }).bindPopup(popup).addTo(kitzLayer);
+  L.marker([lat, lng], { icon }).bindPopup(popup).addTo(layer);
+}
+function aktualisiereKitzLayer() {
+  Object.entries(kitzLayerJahr).forEach(([j, layer]) => {
+    const jahr = Number(j);
+    const an = kitzSichtbar.has(jahr);
+    if (an && !map.hasLayer(layer)) layer.addTo(map);
+    if (!an && map.hasLayer(layer)) map.removeLayer(layer);
+    const btn = $('kitz-toggle-' + jahr);
+    if (btn) { btn.classList.toggle('on', an); btn.setAttribute('aria-pressed', String(an)); }
+  });
 }
 async function ladeKitzfunde() {
-  kitzLayer.clearLayers();
+  Object.values(kitzLayerJahr).forEach(l => l.clearLayers());
   if (!aktiv) return;
-  const jahr = new Date().getFullYear();
+  const jahre = saisonJahre();
   const { data, error } = await sb.from('kitzfunde')
     .select('id, fund_datum, fund_uhrzeit, lat, lng, typ, anzahl, notiz, gemeldet_von_text, revier:reviere(name)')
     .eq('hegering_id', aktiv.id)
-    .gte('fund_datum', `${jahr}-01-01`).lte('fund_datum', `${jahr}-12-31`)
+    .gte('fund_datum', `${jahre[0]}-01-01`)
     .order('fund_datum', { ascending: false });
   if (error) { showToast('⚠️ Kitzfunde konnten nicht geladen werden: ' + error.message, '#E65100'); return; }
   (data || []).forEach(addKitzMarker);
-  if (kitzVisible && !map.hasLayer(kitzLayer)) kitzLayer.addTo(map);
+  aktualisiereKitzLayer();
 }
-function setKitzSichtbar(an) {
-  kitzVisible = an;
-  $('kitz-toggle-btn').classList.toggle('on', an);
-  if (an) kitzLayer.addTo(map); else map.removeLayer(kitzLayer);
+function toggleKitzLayer(jahr) {
+  if (kitzSichtbar.has(jahr)) kitzSichtbar.delete(jahr); else kitzSichtbar.add(jahr);
+  aktualisiereKitzLayer();
 }
-function toggleKitzLayer() { setKitzSichtbar(!kitzVisible); }
 async function refreshKitzFunde() {
   await ladeKitzfunde();
   showToast('↻ Kitzfunde aktualisiert', '#333');
 }
 async function speichereKitzfund({ datum, uhrzeit, typ, lat, lng, anzahl, notiz, gemeldet }) {
-  const rev = revierAt(lat, lng);
+  const rev = await waehleRevier(lat, lng);
   const { error } = await sb.from('kitzfunde').insert({
     hegering_id: aktiv.id, revier_id: rev ? rev.id : null,
     fund_datum: datum, fund_uhrzeit: uhrzeit || null, lat, lng, typ, anzahl,
@@ -553,9 +652,9 @@ async function speichereKitzfund({ datum, uhrzeit, typ, lat, lng, anzahl, notiz,
   });
   if (error) throw error;
 }
-async function nachKitzfundAktualisieren() {
+async function nachKitzfundAktualisieren(jahr) {
   await ladeKitzfunde();
-  if (!kitzVisible) setKitzSichtbar(true);
+  if (kitzLayerJahr[jahr]) { kitzSichtbar.add(jahr); aktualisiereKitzLayer(); }
 }
 
 function oeffneMeldung() {
@@ -580,7 +679,7 @@ function submitMeldung() {
       await speichereKitzfund({ datum: isoDatum(now), uhrzeit: now.toTimeString().slice(0, 5), typ,
         lat: pos.coords.latitude, lng: pos.coords.longitude, anzahl, notiz, gemeldet });
       showToast('🦌 Kitzfund gespeichert!', '#E65100');
-      await nachKitzfundAktualisieren();
+      await nachKitzfundAktualisieren(now.getFullYear());
     } catch (err) {
       showToast('❌ Kitzfund konnte nicht gespeichert werden: ' + fehlerText(err), '#c62828');
     }
@@ -619,7 +718,7 @@ async function submitNachtrag() {
     schliesse('nachtrag-overlay');
     pendingLatLng = null;
     showToast('🦌 Kitzfund nachgetragen!', '#E65100');
-    await nachKitzfundAktualisieren();
+    await nachKitzfundAktualisieren(Number(datum.slice(0, 4)));
   } catch (err) {
     showToast('❌ Kitzfund konnte nicht gespeichert werden: ' + fehlerText(err), '#c62828');
   }
@@ -684,7 +783,7 @@ async function submitEinsatz() {
 // ── Statistik ─────────────────────────────────────────────────────────
 async function oeffneStatistik() {
   if (!aktiv) { showToast('Bitte zuerst einen Hegering wählen', '#E65100'); return; }
-  const jahr = new Date().getFullYear();
+  const jahr = saison;
   $('stats-titel').textContent = `📊 Saison-Statistik ${jahr}`;
   $('stats-hegering').textContent = 'Hegering ' + aktiv.name;
   ['s-kitze', 's-einsaetze', 's-flaeche', 's-flugzeit', 's-hasen', 's-fasane'].forEach(id => $(id).textContent = '…');
@@ -724,6 +823,13 @@ initHeaderHoehe();
 $('hegering-select').addEventListener('change', e => wechselHegering(e.target.value));
 
 function init() {
+  initSaison();
+  baueKitzToggles();
+  $('revier-wahl-liste').addEventListener('click', e => {
+    const b = e.target.closest('button[data-id]');
+    if (!b) return;
+    revierWahlAntwort(reviere.find(r => r.id === b.dataset.id) || null);
+  });
   if (SUPABASE_PUBLISHABLE_KEY.startsWith('HIER_')) {
     zeigePanel('hint', '⚙️ Konfiguration unvollständig: Bitte den öffentlichen Anon-Key in index.html eintragen.');
     return;
