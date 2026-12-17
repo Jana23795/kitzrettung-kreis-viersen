@@ -84,6 +84,12 @@
   .rw-pacht { display: block; font-size: 12px; font-weight: 400; color: #aaa; margin-top: 3px; }
   button#user-label { background: none; border: none; font-family: inherit; padding: 0; cursor: pointer; text-decoration: underline dotted; }
   button#user-label:focus-visible { outline: 2px solid #81C784; outline-offset: 2px; }
+  .ap-zeile { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #2a2a2a; border: 1px solid #333; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; }
+  .ap-info { flex: 1; min-width: 120px; font-size: 13px; font-weight: 700; }
+  .ap-rolle { display: block; font-size: 11px; color: #aaa; font-weight: 400; margin-top: 1px; }
+  .ap-tel { color: #81C784; font-weight: 700; font-size: 13px; text-decoration: none; white-space: nowrap; min-height: 34px; display: inline-flex; align-items: center; padding: 0 6px; }
+  .ap-del { background: #3a1a1a; color: #ff8a80; border: 1px solid #633; border-radius: 8px; padding: 4px 10px; cursor: pointer; min-height: 34px; font-size: 12px; }
+  .rd-text { font-size: 13px; color: #ddd; white-space: pre-wrap; background: #2a2a2a; border-radius: 8px; padding: 8px 10px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   .leaflet-popup-content-wrapper { background: #1a1a1a; color: #fff; border: 2px solid #4CAF50; border-radius: 10px; }
   .leaflet-popup-tip { background: #1a1a1a; }
@@ -308,6 +314,43 @@
   </div>
 </div>
 
+<!-- Revier: Pächterhinweis und Ansprechpartner -->
+<div id="revier-dialog" class="overlay">
+  <div class="modal">
+    <h2 id="rd-titel">Revier</h2>
+    <div class="hint" id="rd-hegering" style="text-align:center;margin-bottom:6px"></div>
+
+    <div class="form-section">🧑‍🌾 Pächter-Hinweis</div>
+    <div id="rd-paecht-text" class="rd-text"></div>
+    <div id="rd-paecht-edit" style="display:none;margin-top:8px">
+      <input type="text" id="rd-paecht-input" placeholder="z. B. Christian Janßen, Karl Heyer" />
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn-cancel" type="button" onclick="rdPaechtEditAus()">Verwerfen</button>
+        <button class="btn-primary" type="button" onclick="rdPaechtSpeichern()">Speichern</button>
+      </div>
+    </div>
+
+    <div class="form-section">📞 Ansprechpartner</div>
+    <div id="rd-ap-liste"></div>
+
+    <div id="rd-add-form" style="display:none;margin-top:10px">
+      <div class="form-section">➕ Neuer Ansprechpartner</div>
+      <input type="text" id="rd-ap-name" placeholder="Name" autocomplete="off" />
+      <div class="form-row" style="margin-top:6px">
+        <div><input type="tel" id="rd-ap-telefon" placeholder="Telefon" autocomplete="off" /></div>
+        <div><input type="text" id="rd-ap-rolle" list="rd-rollen" placeholder="Rolle" autocomplete="off" /></div>
+      </div>
+      <datalist id="rd-rollen"><option value="Pächter"></option><option value="Vertretung"></option><option value="Jagdaufseher"></option><option value="Sonstige"></option></datalist>
+      <button class="btn-primary" type="button" style="margin-top:8px;width:100%" onclick="rdAnsprechpartnerHinzu()">Hinzufügen</button>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn-cancel" id="rd-modus-btn" type="button" onclick="rdModusUmschalten()" style="display:none">✏️ Bearbeiten</button>
+      <button class="btn-cancel" type="button" onclick="schliesse('revier-dialog')">Schließen</button>
+    </div>
+  </div>
+</div>
+
 <!-- Mein Profil -->
 <div id="profil-overlay" class="overlay">
   <div class="modal small">
@@ -432,7 +475,7 @@ function zeichneReviere() {
       const { id, name, farbe } = feature.properties;
       const center = layer.getBounds().getCenter();
       L.marker(center, { interactive: false, icon: L.divIcon({ className: '', html: `<div style="background:${farbe};color:#fff;font-weight:800;font-size:12px;padding:3px 9px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.6);">${escapeHtml(name)}</div>` }) }).addTo(revierLayer);
-      layer.on('click', () => { setRevierInfo(name, farbe); $('f-revier').value = id; });
+      layer.on('click', () => oeffneRevierDialog(id));
     }
   });
   geo.addTo(revierLayer);
@@ -518,10 +561,20 @@ async function handleSession(session) {
     zeigePanel('hint', 'Bitte bestätige zuerst deine E-Mail-Adresse. Danach melde dich mit „Abmelden“ und erneut an.');
     return;
   }
-  const { data, error } = await sb.from('personen').select('id, anzeigename, rolle, heimat_hegering_id, handynummer, handynummer_freigabe').eq('user_id', session.user.id).maybeSingle();
+  const { data, error } = await sb.from('personen').select('id, anzeigename, rolle, heimat_hegering_id').eq('user_id', session.user.id).maybeSingle();
   if (error) { zeigePanel('hint', 'Profil konnte nicht geladen werden: ' + error.message); return; }
   if (!data) { zeigePanel('hint', 'Dein Profil fehlt noch. Bitte melde dich bei einem Admin.'); return; }
   me = data;
+  // Kontaktdaten über eine geschützte Funktion laden (Spalte handynummer ist nicht direkt lesbar)
+  const { data: prof, error: profErr } = await sb.rpc('mein_profil');
+  if (profErr) {
+    me.profilGeladen = false;
+    showToast('⚠️ Kontaktdaten konnten nicht geladen werden: ' + profErr.message, '#E65100');
+  } else {
+    me.profilGeladen = true;
+    me.handynummer = prof && prof[0] ? prof[0].handynummer : null;
+    me.handynummer_freigabe = prof && prof[0] ? !!prof[0].handynummer_freigabe : false;
+  }
   if (me.rolle === 'gast') { zeigePanel('hint', 'Dein Konto wartet auf die Freischaltung durch einen Admin.'); return; }
 
   schliesseAuth();
@@ -534,6 +587,7 @@ async function handleSession(session) {
     const start = hegeringe.find(h => h.id === me.heimat_hegering_id) || hegeringe[0];
     if (!start) { showToast('Keine Hegeringe gefunden', '#E65100'); return; }
     await ladePersonen();
+    await ladeAdminRechte();
     await wechselHegering(start.id);
   } catch (err) {
     showToast('⚠️ Daten konnten nicht geladen werden: ' + fehlerText(err), '#c62828');
@@ -547,7 +601,7 @@ async function wechselHegering(id) {
   $('hegering-select').value = aktiv.id;
   $('hegering-titel').textContent = 'Hegering ' + aktiv.name;
   $('revier-sub').textContent = 'GPS aktivieren, um das Revier zu ermitteln';
-  await Promise.all([ladeReviere(), ladeKitzfunde()]);
+  await Promise.all([ladeReviere(), ladeAnsprechpartner(), ladeKitzfunde()]);
 }
 async function ladeReviere() {
   const { data, error } = await sb.from('reviere').select('id, name, farbe, geojson, paechter_hinweis').eq('hegering_id', aktiv.id).order('name');
@@ -821,6 +875,115 @@ function oeffneGenehmigung() {
   oeffne('pdf-overlay');
 }
 
+// ── Revier-Dialog & Ansprechpartner ───────────────────────────────────
+let ansprechpartnerListe = [];
+let hegeringAdminIds = new Set();   // Hegerige, in denen ich Hegering-Admin bin
+let rdRevierId = null;
+let rdBearbeiten = false;
+
+async function ladeAdminRechte() {
+  hegeringAdminIds = new Set();
+  if (!me) return;
+  const { data, error } = await sb.from('hegering_admins').select('hegering_id').eq('person_id', me.id);
+  if (error) { showToast('⚠️ Admin-Rechte konnten nicht geladen werden', '#E65100'); return; }
+  hegeringAdminIds = new Set((data || []).map(x => x.hegering_id));
+}
+function darfRevierBearbeiten() {
+  if (!me || !aktiv) return false;
+  return me.rolle === 'admin' || hegeringAdminIds.has(aktiv.id);
+}
+async function ladeAnsprechpartner() {
+  ansprechpartnerListe = [];
+  if (!aktiv) return;
+  const { data, error } = await sb.from('ansprechpartner')
+    .select('id, revier_id, name, telefon, rolle')
+    .eq('hegering_id', aktiv.id)
+    .order('name');
+  if (error) { showToast('⚠️ Ansprechpartner konnten nicht geladen werden: ' + error.message, '#E65100'); return; }
+  ansprechpartnerListe = data || [];
+}
+function oeffneRevierDialog(revierId) {
+  const r = reviere.find(x => x.id === revierId);
+  if (!r) return;
+  rdRevierId = revierId;
+  rdBearbeiten = false;
+  setRevierInfo(r.name, r.farbe);
+  $('f-revier').value = r.id;
+  $('rd-titel').textContent = r.name;
+  $('rd-titel').style.color = r.farbe || '#4CAF50';
+  $('rd-hegering').textContent = 'Hegering ' + (aktiv ? aktiv.name : '');
+  zeichneRevierDialog();
+  oeffne('revier-dialog');
+}
+function zeichneRevierDialog() {
+  const r = reviere.find(x => x.id === rdRevierId);
+  if (!r) return;
+  const darf = darfRevierBearbeiten();
+  const modus = darf && rdBearbeiten;
+  $('rd-modus-btn').style.display = darf ? '' : 'none';
+  $('rd-modus-btn').textContent = modus ? '👁 Ansehen' : '✏️ Bearbeiten';
+  $('rd-paecht-text').textContent = r.paechter_hinweis || 'Noch kein Hinweis eingetragen.';
+  $('rd-paecht-edit').style.display = 'none';
+  $('rd-paecht-input').value = r.paechter_hinweis || '';
+  $('rd-add-form').style.display = modus ? '' : 'none';
+  const liste = ansprechpartnerListe.filter(a => a.revier_id === r.id);
+  $('rd-ap-liste').innerHTML = liste.length
+    ? liste.map(a => {
+        const tel = a.telefon ? a.telefon.replace(/[^+\d]/g, '') : '';
+        return `<div class="ap-zeile">` +
+          `<div class="ap-info">${escapeHtml(a.name)}${a.rolle ? `<span class="ap-rolle">${escapeHtml(a.rolle)}</span>` : ''}</div>` +
+          (tel ? `<a class="ap-tel" href="tel:${escapeHtml(tel)}">📞 ${escapeHtml(a.telefon)}</a>` : '<span class="hint">keine Nummer</span>') +
+          (modus ? `<button type="button" class="ap-del" data-id="${escapeHtml(a.id)}" aria-label="${escapeHtml(a.name)} entfernen">Entfernen</button>` : '') +
+          `</div>`;
+      }).join('')
+    : '<div class="hint">Noch keine Ansprechpartner eingetragen.</div>';
+}
+function rdModusUmschalten() {
+  rdBearbeiten = !rdBearbeiten;
+  zeichneRevierDialog();
+}
+function rdPaechtEditAus() {
+  $('rd-paecht-edit').style.display = 'none';
+}
+// Pächterhinweis anzeigen und bearbeiten: Klick auf den Text öffnet das Feld
+$('rd-paecht-text').addEventListener('click', () => {
+  if (!(darfRevierBearbeiten() && rdBearbeiten)) return;
+  $('rd-paecht-edit').style.display = '';
+  $('rd-paecht-input').focus();
+});
+async function rdPaechtSpeichern() {
+  const r = reviere.find(x => x.id === rdRevierId);
+  if (!r) return;
+  const wert = $('rd-paecht-input').value.trim() || null;
+  const { error } = await sb.from('reviere').update({ paechter_hinweis: wert }).eq('id', r.id);
+  if (error) { showToast('❌ Hinweis konnte nicht gespeichert werden: ' + error.message, '#c62828'); return; }
+  r.paechter_hinweis = wert;
+  showToast('✅ Pächter-Hinweis gespeichert', '#4CAF50');
+  zeichneRevierDialog();
+}
+async function rdAnsprechpartnerHinzu() {
+  const name = $('rd-ap-name').value.trim();
+  const telefon = $('rd-ap-telefon').value.trim() || null;
+  const rolle = $('rd-ap-rolle').value.trim() || null;
+  if (!name) { showToast('⚠️ Bitte einen Namen eingeben', '#E65100'); return; }
+  const { error } = await sb.from('ansprechpartner').insert({ hegering_id: aktiv.id, revier_id: rdRevierId, name, telefon, rolle });
+  if (error) { showToast('❌ Ansprechpartner konnte nicht gespeichert werden: ' + error.message, '#c62828'); return; }
+  $('rd-ap-name').value = ''; $('rd-ap-telefon').value = ''; $('rd-ap-rolle').value = '';
+  await ladeAnsprechpartner();
+  zeichneRevierDialog();
+  showToast('✅ Ansprechpartner hinzugefügt', '#4CAF50');
+}
+$('rd-ap-liste').addEventListener('click', async e => {
+  const b = e.target.closest('.ap-del');
+  if (!b) return;
+  const a = ansprechpartnerListe.find(x => x.id === b.dataset.id);
+  if (!confirm(`„${a ? a.name : 'Ansprechpartner'}“ wirklich entfernen?`)) return;
+  const { error } = await sb.from('ansprechpartner').delete().eq('id', b.dataset.id);
+  if (error) { showToast('❌ Entfernen fehlgeschlagen: ' + error.message, '#c62828'); return; }
+  await ladeAnsprechpartner();
+  zeichneRevierDialog();
+});
+
 // ── Profil ────────────────────────────────────────────────────────────
 function oeffneProfil() {
   if (!me) return;
@@ -832,6 +995,7 @@ function oeffneProfil() {
   oeffne('profil-overlay');
 }
 async function speichereProfil() {
+  if (!me || !me.profilGeladen) { showToast('⚠️ Kontaktdaten sind nicht geladen. Bitte Seite neu laden.', '#E65100'); return; }
   const name = $('p-name').value.trim();
   const handy = $('p-handy').value.trim() || null;
   const heimat = $('p-heimat').value || null;
