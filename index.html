@@ -4,6 +4,11 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
 <meta name="theme-color" content="#1a1a1a" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png" />
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Kitzrettung" />
 <title>Kitzrettung – Kreis Viersen</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -95,6 +100,7 @@
   .pr-kopf { font-weight: 800; font-size: 14px; color: #fff; }
   .pr-meta { font-size: 12px; color: #aaa; margin-top: 3px; }
   .pr-aktionen { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .fb-bild { max-width: 100%; border-radius: 8px; border: 1px solid #444; margin-top: 6px; cursor: zoom-in; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   .leaflet-popup-content-wrapper { background: #1a1a1a; color: #fff; border: 2px solid #4CAF50; border-radius: 10px; }
   .leaflet-popup-tip { background: #1a1a1a; }
@@ -139,6 +145,8 @@
     <div id="kitz-toggles" class="kitz-toggles"></div>
     <button class="kitz-toggle" type="button" id="prot-btn" onclick="oeffneProtokolle()">📚 Protokolle</button>
     <button class="kitz-toggle" type="button" id="dr-btn" onclick="oeffneDrohnen()">🛸 Drohnen</button>
+    <button class="kitz-toggle" type="button" id="fb-btn" onclick="oeffneFeedback()">💬 Feedback</button>
+    <button class="kitz-toggle" type="button" id="fb-admin-btn" onclick="oeffneFeedbackListe()" style="display:none">📥 Feedback-Liste</button>
     <button id="kitz-refresh-btn" onclick="refreshKitzFunde()">↻ Aktualisieren</button>
     <button id="kitz-add-btn" onclick="startKitzNachtrag()">➕ Nachtragen</button>
   </div>
@@ -363,6 +371,7 @@
   <div class="modal wide">
     <h2 id="prot-titel">📚 Protokolle</h2>
     <div class="hint" id="prot-hinweis" style="text-align:center;margin-bottom:10px"></div>
+    <div class="form-row" style="margin-bottom:8px"><div><label>Saison</label><select id="prot-saison"></select></div></div>
     <div id="prot-liste"></div>
     <button class="btn-cancel" type="button" style="width:100%;margin-top:10px" onclick="schliesse('protokoll-overlay')">Schließen</button>
   </div>
@@ -416,6 +425,33 @@
       </div>
     </div>
     <button class="btn-cancel" type="button" style="width:100%;margin-top:10px" onclick="schliesse('drohnen-overlay')">Schließen</button>
+  </div>
+</div>
+
+<!-- Feedback senden -->
+<div id="fb-overlay" class="overlay">
+  <div class="modal">
+    <h2>💬 Feedback senden</h2>
+    <div class="form-section">Was ist passiert oder was wünschst du dir?</div>
+    <textarea id="fb-text" maxlength="4000" placeholder="Kurz beschreiben: Was hast du gemacht, was ist passiert?"></textarea>
+    <div class="form-section">📸 Screenshot (optional)</div>
+    <input type="file" id="fb-datei" accept="image/*" />
+    <div class="hint">Du kannst auch direkt ein Bild einfügen (Strg+V bzw. Einfügen auf dem Handy), während dieses Fenster offen ist.</div>
+    <div id="fb-vorschau"></div>
+    <div class="btn-row">
+      <button class="btn-cancel" type="button" onclick="fbSchliessen()">Abbrechen</button>
+      <button class="btn-primary" id="fb-senden" type="button" onclick="sendeFeedback()">Senden</button>
+    </div>
+  </div>
+</div>
+
+<!-- Feedback-Liste (globaler Admin) -->
+<div id="fbl-overlay" class="overlay">
+  <div class="modal wide">
+    <h2>📥 Feedback</h2>
+    <div class="hint" style="text-align:center;margin-bottom:10px">Nur für den globalen Admin sichtbar</div>
+    <div id="fbl-liste"></div>
+    <button class="btn-cancel" type="button" style="width:100%;margin-top:10px" onclick="schliesse('fbl-overlay')">Schließen</button>
   </div>
 </div>
 
@@ -646,6 +682,7 @@ async function handleSession(session) {
   if (me.rolle === 'gast') { zeigePanel('hint', 'Dein Konto wartet auf die Freischaltung durch einen Admin.'); return; }
 
   schliesseAuth();
+  $('fb-admin-btn').style.display = me.rolle === 'admin' ? '' : 'none';
   $('user-label').textContent = me.anzeigename;
   try {
     const { data: hd, error: he } = await sb.from('hegeringe').select('id, name').order('name');
@@ -945,6 +982,7 @@ function oeffneGenehmigung() {
 
 // ── Revier-Dialog & Ansprechpartner ───────────────────────────────────
 let ansprechpartnerListe = [];
+let apBearbeitenId = null;   // ID des gerade bearbeiteten Ansprechpartners
 let hegeringAdminIds = new Set();   // Hegerige, in denen ich Hegering-Admin bin
 let rdRevierId = null;
 let rdBearbeiten = false;
@@ -977,6 +1015,7 @@ function oeffneRevierDialog(revierId) {
   if (nachtragActive || document.querySelector('.overlay.open')) return;
   rdRevierId = revierId;
   rdBearbeiten = false;
+  apBearbeitenId = null;
   setRevierInfo(r.name, r.farbe);
   $('f-revier').value = r.id;
   $('rd-titel').textContent = r.name;
@@ -998,18 +1037,34 @@ function zeichneRevierDialog() {
   $('rd-add-form').style.display = modus ? '' : 'none';
   const liste = ansprechpartnerListe.filter(a => a.revier_id === r.id);
   $('rd-ap-liste').innerHTML = liste.length
-    ? liste.map(a => {
-        const tel = a.telefon ? a.telefon.replace(/[^+\d]/g, '') : '';
-        return `<div class="ap-zeile">` +
-          `<div class="ap-info">${escapeHtml(a.name)}${a.rolle ? `<span class="ap-rolle">${escapeHtml(a.rolle)}</span>` : ''}</div>` +
-          (tel ? `<a class="ap-tel" href="tel:${escapeHtml(tel)}">📞 ${escapeHtml(a.telefon)}</a>` : '<span class="hint">keine Nummer</span>') +
-          (modus ? `<button type="button" class="ap-del" data-id="${escapeHtml(a.id)}" aria-label="${escapeHtml(a.name)} entfernen">Entfernen</button>` : '') +
-          `</div>`;
-      }).join('')
+    ? liste.map(a => apZeileHtml(a, modus)).join('')
     : '<div class="hint">Noch keine Ansprechpartner eingetragen.</div>';
+}
+function apZeileHtml(a, modus) {
+  const id = escapeHtml(a.id);
+  if (modus && a.id === apBearbeitenId) {
+    return `<div class="ap-zeile" data-ap="${id}" style="flex-direction:column;align-items:stretch">` +
+      `<input type="text" data-ap-feld="name" value="${escapeHtml(a.name)}" placeholder="Name" aria-label="Name" autocomplete="off" />` +
+      `<div style="display:flex;gap:8px;flex-wrap:wrap">` +
+      `<input type="tel" data-ap-feld="telefon" value="${escapeHtml(a.telefon || '')}" placeholder="Telefon" aria-label="Telefon" autocomplete="off" style="flex:1;min-width:120px" />` +
+      `<input type="text" data-ap-feld="rolle" list="rd-rollen" value="${escapeHtml(a.rolle || '')}" placeholder="Rolle" aria-label="Rolle" autocomplete="off" style="flex:1;min-width:120px" />` +
+      `</div>` +
+      `<div style="display:flex;gap:8px;justify-content:flex-end">` +
+      `<button type="button" class="btn-cancel" data-aktion="ap-abbrechen">Abbrechen</button>` +
+      `<button type="button" class="btn-primary" data-aktion="ap-speichern" data-id="${id}">Speichern</button>` +
+      `</div></div>`;
+  }
+  const tel = a.telefon ? a.telefon.replace(/[^+\d]/g, '') : '';
+  return `<div class="ap-zeile">` +
+    `<div class="ap-info">${escapeHtml(a.name)}${a.rolle ? `<span class="ap-rolle">${escapeHtml(a.rolle)}</span>` : ''}</div>` +
+    (tel ? `<a class="ap-tel" href="tel:${escapeHtml(tel)}">📞 ${escapeHtml(a.telefon)}</a>` : '<span class="hint">keine Nummer</span>') +
+    (modus ? `<button type="button" class="kitz-toggle" data-aktion="ap-bearbeiten" data-id="${id}" aria-label="${escapeHtml(a.name)} bearbeiten" style="min-height:34px">✏️</button>` +
+             `<button type="button" class="ap-del" data-aktion="ap-entfernen" data-id="${id}" aria-label="${escapeHtml(a.name)} entfernen">Entfernen</button>` : '') +
+    `</div>`;
 }
 function rdModusUmschalten() {
   rdBearbeiten = !rdBearbeiten;
+  apBearbeitenId = null;
   zeichneRevierDialog();
 }
 function rdPaechtEditAus() {
@@ -1043,15 +1098,38 @@ async function rdAnsprechpartnerHinzu() {
   zeichneRevierDialog();
   showToast('✅ Ansprechpartner hinzugefügt', '#4CAF50');
 }
-$('rd-ap-liste').addEventListener('click', async e => {
-  const b = e.target.closest('.ap-del');
-  if (!b) return;
-  const a = ansprechpartnerListe.find(x => x.id === b.dataset.id);
-  if (!confirm(`„${a ? a.name : 'Ansprechpartner'}“ wirklich entfernen?`)) return;
-  const { error } = await sb.from('ansprechpartner').delete().eq('id', b.dataset.id);
-  if (error) { showToast('❌ Entfernen fehlgeschlagen: ' + error.message, '#c62828'); return; }
+async function apSpeichern(zeile, id) {
+  const feld = f => zeile.querySelector(`[data-ap-feld="${f}"]`).value.trim();
+  const name = feld('name');
+  if (!name) { showToast('⚠️ Bitte einen Namen eingeben', '#E65100'); return; }
+  const { data, error } = await sb.from('ansprechpartner')
+    .update({ name, telefon: feld('telefon') || null, rolle: feld('rolle') || null })
+    .eq('id', id).select('id');
+  if (error || !data || !data.length) {
+    showToast('❌ Speichern fehlgeschlagen' + (error ? ': ' + error.message : ' (keine Berechtigung?)'), '#c62828');
+    return;
+  }
+  apBearbeitenId = null;
   await ladeAnsprechpartner();
   zeichneRevierDialog();
+  showToast('✅ Ansprechpartner gespeichert', '#4CAF50');
+}
+$('rd-ap-liste').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-aktion]');
+  if (!b) return;
+  const id = b.dataset.id;
+  const aktion = b.dataset.aktion;
+  if (aktion === 'ap-bearbeiten') { apBearbeitenId = id; zeichneRevierDialog(); return; }
+  if (aktion === 'ap-abbrechen') { apBearbeitenId = null; zeichneRevierDialog(); return; }
+  if (aktion === 'ap-speichern') { await apSpeichern(b.closest('[data-ap]'), id); return; }
+  if (aktion === 'ap-entfernen') {
+    const a = ansprechpartnerListe.find(x => x.id === id);
+    if (!confirm(`„${a ? a.name : 'Ansprechpartner'}“ wirklich entfernen?`)) return;
+    const { data, error } = await sb.from('ansprechpartner').delete().eq('id', id).select('id');
+    if (error || !data || !data.length) { showToast('❌ Entfernen fehlgeschlagen' + (error ? ': ' + error.message : ' (keine Berechtigung?)'), '#c62828'); return; }
+    await ladeAnsprechpartner();
+    zeichneRevierDialog();
+  }
 });
 
 // ── Protokolle ─────────────────────────────────────────────────────────
@@ -1063,6 +1141,8 @@ function darfProtokoll(p) {
 }
 async function oeffneProtokolle() {
   if (!aktiv) { showToast('Bitte zuerst einen Hegering wählen', '#E65100'); return; }
+  $('prot-saison').innerHTML = saisonJahre().map(j => `<option value="${j}">Saison ${j}</option>`).join('');
+  $('prot-saison').value = saison;
   $('prot-titel').textContent = `📚 Protokolle Saison ${saison}`;
   $('prot-hinweis').textContent = darfRevierBearbeiten() ? 'Alle Protokolle dieses Hegerings' : 'Deine eigenen Protokolle';
   $('prot-liste').innerHTML = '<div class="hint">Wird geladen …</div>';
@@ -1097,6 +1177,13 @@ function zeichneProtokolle() {
       aktionen + `</div>`;
   }).join('');
 }
+$('prot-saison').addEventListener('change', async e => {
+  saison = Number(e.target.value);
+  $('saison-select').value = saison;
+  $('prot-titel').textContent = `📚 Protokolle Saison ${saison}`;
+  $('prot-liste').innerHTML = '<div class="hint">Wird geladen …</div>';
+  await ladeProtokolle();
+});
 $('prot-liste').addEventListener('click', async e => {
   const b = e.target.closest('button[data-aktion]');
   if (!b) return;
@@ -1240,6 +1327,112 @@ async function drohneAnlegen() {
   showToast('✅ Drohne angelegt', '#4CAF50');
   await ladeDrohnen();
 }
+
+// ── Feedback ───────────────────────────────────────────────────────────
+let fbBild = null;   // verkleinertes Bild als Data-URL
+function bildVerkleinern(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const max = 1280;
+      const f = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * f);
+      c.height = Math.round(img.height * f);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.75));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Bild konnte nicht gelesen werden')); };
+    img.src = url;
+  });
+}
+function fbVorschau() {
+  $('fb-vorschau').innerHTML = fbBild ? `<img class="fb-bild" src="${fbBild}" alt="Vorschau des Screenshots" />` : '';
+}
+async function fbBildSetzen(file) {
+  try {
+    fbBild = await bildVerkleinern(file);
+    fbVorschau();
+  } catch (err) {
+    showToast('⚠️ ' + fehlerText(err), '#E65100');
+  }
+}
+function oeffneFeedback() {
+  $('fb-text').value = '';
+  $('fb-datei').value = '';
+  fbBild = null;
+  fbVorschau();
+  oeffne('fb-overlay');
+  $('fb-text').focus();
+}
+function fbSchliessen() { schliesse('fb-overlay'); }
+$('fb-datei').addEventListener('change', e => { if (e.target.files[0]) fbBildSetzen(e.target.files[0]); });
+document.addEventListener('paste', e => {
+  if (!$('fb-overlay').classList.contains('open')) return;
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find(i => i.type.startsWith('image/'));
+  if (!item) return;
+  e.preventDefault();
+  fbBildSetzen(item.getAsFile());
+});
+async function sendeFeedback() {
+  const text = $('fb-text').value.trim();
+  if (!text) { showToast('⚠️ Bitte beschreibe kurz, worum es geht', '#E65100'); return; }
+  if (!me) { showToast('⚠️ Bitte erneut anmelden', '#E65100'); return; }
+  const btn = $('fb-senden');
+  btn.disabled = true; btn.textContent = '⏳ Wird gesendet …';
+  const { error } = await sb.from('feedback').insert({
+    person_id: me.id, hegering_id: aktiv ? aktiv.id : null, text, screenshot: fbBild || null
+  });
+  btn.disabled = false; btn.textContent = 'Senden';
+  if (error) { showToast('❌ Feedback konnte nicht gesendet werden: ' + error.message, '#c62828'); return; }
+  schliesse('fb-overlay');
+  showToast('✅ Danke! Dein Feedback ist angekommen.', '#4CAF50');
+}
+async function oeffneFeedbackListe() {
+  if (!me || me.rolle !== 'admin') return;
+  $('fbl-liste').innerHTML = '<div class="hint">Wird geladen …</div>';
+  oeffne('fbl-overlay');
+  const { data, error } = await sb.from('feedback')
+    .select('id, text, screenshot, erledigt, created_at, person:personen!person_id(anzeigename)')
+    .order('created_at', { ascending: false });
+  if (error) { $('fbl-liste').innerHTML = ''; showToast('⚠️ Feedback konnte nicht geladen werden: ' + error.message, '#E65100'); return; }
+  if (!data || !data.length) { $('fbl-liste').innerHTML = '<div class="hint">Noch kein Feedback.</div>'; return; }
+  $('fbl-liste').innerHTML = data.map(f => {
+    const zeit = new Date(f.created_at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
+    const von = f.person && f.person.anzeigename ? f.person.anzeigename : 'unbekannt';
+    return `<div class="pr-karte" data-fb="${escapeHtml(f.id)}" style="${f.erledigt ? 'opacity:0.6' : ''}">` +
+      `<div class="pr-kopf">${escapeHtml(von)} · ${escapeHtml(zeit)}${f.erledigt ? ' · ✅ erledigt' : ''}</div>` +
+      `<div style="white-space:pre-wrap;margin-top:6px;font-size:13px">${escapeHtml(f.text)}</div>` +
+      (f.screenshot ? `<img class="fb-bild" data-aktion="gross" src="${escapeHtml(f.screenshot)}" alt="Screenshot" />` : '') +
+      `<div class="pr-aktionen">` +
+      `<button type="button" class="kitz-toggle" data-aktion="erledigt">${f.erledigt ? '↩️ wieder öffnen' : '✅ erledigt'}</button>` +
+      `<button type="button" class="ap-del" data-aktion="loeschen">🗑️ Löschen</button>` +
+      `</div></div>`;
+  }).join('');
+}
+$('fbl-liste').addEventListener('click', async e => {
+  const img = e.target.closest('img[data-aktion="gross"]');
+  if (img) { window.open(img.src, '_blank', 'noopener'); return; }
+  const b = e.target.closest('button[data-aktion]');
+  if (!b) return;
+  const id = b.closest('[data-fb]').dataset.fb;
+  if (b.dataset.aktion === 'erledigt') {
+    const karte = b.closest('[data-fb]');
+    const erledigt = !karte.style.opacity;
+    const { error } = await sb.from('feedback').update({ erledigt: erledigt }).eq('id', id);
+    if (error) { showToast('❌ Status konnte nicht geändert werden: ' + error.message, '#c62828'); return; }
+    await oeffneFeedbackListe();
+    return;
+  }
+  if (b.dataset.aktion === 'loeschen') {
+    if (!confirm('Dieses Feedback wirklich löschen?')) return;
+    const { data, error } = await sb.from('feedback').delete().eq('id', id).select('id');
+    if (error || !data || !data.length) { showToast('❌ Löschen fehlgeschlagen' + (error ? ': ' + error.message : ''), '#c62828'); return; }
+    await oeffneFeedbackListe();
+  }
+});
 
 // ── Profil ────────────────────────────────────────────────────────────
 function oeffneProfil() {
