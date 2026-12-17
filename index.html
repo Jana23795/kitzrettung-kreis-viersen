@@ -90,6 +90,11 @@
   .ap-tel { color: #81C784; font-weight: 700; font-size: 13px; text-decoration: none; white-space: nowrap; min-height: 34px; display: inline-flex; align-items: center; padding: 0 6px; }
   .ap-del { background: #3a1a1a; color: #ff8a80; border: 1px solid #633; border-radius: 8px; padding: 4px 10px; cursor: pointer; min-height: 34px; font-size: 12px; }
   .rd-text { font-size: 13px; color: #ddd; white-space: pre-wrap; background: #2a2a2a; border-radius: 8px; padding: 8px 10px; }
+  .modal.wide { max-width: 640px; }
+  .pr-karte { background: #2a2a2a; border: 1px solid #333; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+  .pr-kopf { font-weight: 800; font-size: 14px; color: #fff; }
+  .pr-meta { font-size: 12px; color: #aaa; margin-top: 3px; }
+  .pr-aktionen { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   .leaflet-popup-content-wrapper { background: #1a1a1a; color: #fff; border: 2px solid #4CAF50; border-radius: 10px; }
   .leaflet-popup-tip { background: #1a1a1a; }
@@ -132,6 +137,8 @@
   </div>
   <div id="secondary-btns">
     <div id="kitz-toggles" class="kitz-toggles"></div>
+    <button class="kitz-toggle" type="button" id="prot-btn" onclick="oeffneProtokolle()">📚 Protokolle</button>
+    <button class="kitz-toggle" type="button" id="dr-btn" onclick="oeffneDrohnen()">🛸 Drohnen</button>
     <button id="kitz-refresh-btn" onclick="refreshKitzFunde()">↻ Aktualisieren</button>
     <button id="kitz-add-btn" onclick="startKitzNachtrag()">➕ Nachtragen</button>
   </div>
@@ -348,6 +355,67 @@
       <button class="btn-cancel" id="rd-modus-btn" type="button" onclick="rdModusUmschalten()" style="display:none">✏️ Bearbeiten</button>
       <button class="btn-cancel" type="button" onclick="schliesse('revier-dialog')">Schließen</button>
     </div>
+  </div>
+</div>
+
+<!-- Protokolle -->
+<div id="protokoll-overlay" class="overlay">
+  <div class="modal wide">
+    <h2 id="prot-titel">📚 Protokolle</h2>
+    <div class="hint" id="prot-hinweis" style="text-align:center;margin-bottom:10px"></div>
+    <div id="prot-liste"></div>
+    <button class="btn-cancel" type="button" style="width:100%;margin-top:10px" onclick="schliesse('protokoll-overlay')">Schließen</button>
+  </div>
+</div>
+
+<!-- Protokoll bearbeiten -->
+<div id="pe-overlay" class="overlay">
+  <div class="modal">
+    <h2>✏️ Protokoll bearbeiten</h2>
+    <div class="form-section">📅 Einsatz</div>
+    <div class="form-row">
+      <div><label>Datum <span class="req">*</span></label><input type="date" id="pe-datum" /></div>
+      <div><label>Wetter <span class="req">*</span></label>
+        <select id="pe-wetter"><option value="">– bitte wählen –</option><option value="Sonnig">Sonnig</option><option value="Bewoelkt">Bewölkt</option><option value="Nebel">Nebel</option><option value="Wind">Wind</option><option value="Regen">Regen</option></select></div>
+    </div>
+    <label>Einsatzort <span class="req">*</span></label><input type="text" id="pe-ort" />
+    <div class="form-section">🦌 Einsatzdaten</div>
+    <div class="form-row">
+      <div><label>Kitze gerettet</label><input type="number" id="pe-kitze" min="0" /></div>
+      <div><label>Fläche (ha) <span class="req">*</span></label><input type="number" id="pe-flaeche" min="0" step="0.1" /></div>
+      <div><label>Flugzeit (Min.) <span class="req">*</span></label><input type="number" id="pe-flugzeit" min="0" step="1" /></div>
+    </div>
+    <div class="form-section">🐾 Wildsichtungen</div>
+    <div class="num-grid">
+      <div><label>Ricken</label><input type="number" id="pe-ricken" min="0" /></div>
+      <div><label>Böcke</label><input type="number" id="pe-boecke" min="0" /></div>
+      <div><label>Fasane</label><input type="number" id="pe-fasane" min="0" /></div>
+      <div><label>Hasen</label><input type="number" id="pe-hasen" min="0" /></div>
+      <div><label>Kaninchen</label><input type="number" id="pe-kaninchen" min="0" /></div>
+      <div><label>Sonstiges</label><input type="number" id="pe-sonst" min="0" /></div>
+    </div>
+    <label style="margin-top:8px">Anwesende Pächter / Vertreter</label><input type="text" id="pe-paechter" />
+    <label style="margin-top:8px">Bemerkungen</label><textarea id="pe-bemerk"></textarea>
+    <div class="btn-row">
+      <button class="btn-cancel" type="button" onclick="schliesse('pe-overlay')">Abbrechen</button>
+      <button class="btn-primary" type="button" onclick="speicherePe()">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- Drohnen -->
+<div id="drohnen-overlay" class="overlay">
+  <div class="modal wide">
+    <h2 id="dr-titel">🛸 Drohnen</h2>
+    <div id="dr-liste"></div>
+    <div id="dr-add" style="display:none;margin-top:10px">
+      <div class="form-section">➕ Neue Drohne</div>
+      <div class="form-row">
+        <div><input type="text" id="dr-neu-name" placeholder="Name, z. B. Drohne 1" autocomplete="off" /></div>
+        <div style="flex:0 0 auto"><button class="btn-primary" type="button" onclick="drohneAnlegen()">Anlegen</button></div>
+      </div>
+    </div>
+    <button class="btn-cancel" type="button" style="width:100%;margin-top:10px" onclick="schliesse('drohnen-overlay')">Schließen</button>
   </div>
 </div>
 
@@ -611,7 +679,7 @@ async function ladeReviere() {
   $('f-revier').innerHTML = '<option value="">– wählen –</option>' + reviere.map(r => `<option value="${r.id}">${escapeHtml(r.name)}</option>`).join('');
 }
 async function ladePersonen() {
-  const { data, error } = await sb.from('personen_oeffentlich').select('id, anzeigename, rolle').in('rolle', ['admin', 'pilot']).order('anzeigename');
+  const { data, error } = await sb.from('personen_oeffentlich').select('id, anzeigename, rolle, heimat_hegering_id').in('rolle', ['admin', 'pilot']).order('anzeigename');
   if (error) { showToast('⚠️ Personenliste konnte nicht geladen werden', '#E65100'); return; }
   window.personenListe = data || [];
   setzePilotenAuswahl();
@@ -985,6 +1053,193 @@ $('rd-ap-liste').addEventListener('click', async e => {
   await ladeAnsprechpartner();
   zeichneRevierDialog();
 });
+
+// ── Protokolle ─────────────────────────────────────────────────────────
+let protokollListe = [];
+let peId = null;
+
+function darfProtokoll(p) {
+  return !!me && (p.erstellt_von === me.id || darfRevierBearbeiten());
+}
+async function oeffneProtokolle() {
+  if (!aktiv) { showToast('Bitte zuerst einen Hegering wählen', '#E65100'); return; }
+  $('prot-titel').textContent = `📚 Protokolle Saison ${saison}`;
+  $('prot-hinweis').textContent = darfRevierBearbeiten() ? 'Alle Protokolle dieses Hegerings' : 'Deine eigenen Protokolle';
+  $('prot-liste').innerHTML = '<div class="hint">Wird geladen …</div>';
+  oeffne('protokoll-overlay');
+  await ladeProtokolle();
+}
+async function ladeProtokolle() {
+  let q = sb.from('einsaetze')
+    .select('id, datum, einsatzort, wetter, kitze_gerettet, ricken, boecke, fasane, hasen, kaninchen, sonst_wild, flaeche_ha, flugzeit_min, bemerkungen, paechter_text, erstellt_von, revier:reviere(name), piloten:einsatz_piloten(person:personen(anzeigename))')
+    .eq('hegering_id', aktiv.id)
+    .gte('datum', `${saison}-01-01`)
+    .lte('datum', `${saison}-12-31`)
+    .order('datum', { ascending: false });
+  if (!darfRevierBearbeiten()) q = q.eq('erstellt_von', me.id);
+  const { data, error } = await q;
+  if (error) { $('prot-liste').innerHTML = ''; showToast('⚠️ Protokolle konnten nicht geladen werden: ' + error.message, '#E65100'); return; }
+  protokollListe = data || [];
+  zeichneProtokolle();
+}
+function zeichneProtokolle() {
+  if (!protokollListe.length) { $('prot-liste').innerHTML = '<div class="hint">Keine Protokolle in dieser Saison.</div>'; return; }
+  $('prot-liste').innerHTML = protokollListe.map(p => {
+    const datum = p.datum ? new Date(p.datum + 'T00:00:00').toLocaleDateString('de-DE') : '';
+    const piloten = (p.piloten || []).map(x => x.person && x.person.anzeigename).filter(Boolean).join(', ') || '–';
+    const aktionen = darfProtokoll(p)
+      ? `<div class="pr-aktionen"><button type="button" class="kitz-toggle" data-aktion="bearbeiten" data-id="${escapeHtml(p.id)}">✏️ Bearbeiten</button><button type="button" class="ap-del" data-aktion="loeschen" data-id="${escapeHtml(p.id)}">🗑️ Löschen</button></div>`
+      : '';
+    return `<div class="pr-karte">` +
+      `<div class="pr-kopf">${escapeHtml(datum)} · ${escapeHtml(p.einsatzort || '')}</div>` +
+      `<div class="pr-meta">📍 ${escapeHtml(p.revier ? p.revier.name : 'ohne Revier')} · ✈️ ${escapeHtml(piloten)}</div>` +
+      `<div class="pr-meta">🦌 ${Number(p.kitze_gerettet) || 0} Kitze · 📐 ${Number(p.flaeche_ha) || 0} ha · ⏱️ ${Number(p.flugzeit_min) || 0} Min. · 🌤️ ${escapeHtml(p.wetter || '–')}</div>` +
+      aktionen + `</div>`;
+  }).join('');
+}
+$('prot-liste').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-aktion]');
+  if (!b) return;
+  const p = protokollListe.find(x => x.id === b.dataset.id);
+  if (!p) return;
+  if (b.dataset.aktion === 'bearbeiten') { oeffnePeEdit(p); return; }
+  if (!confirm('Dieses Protokoll wirklich löschen? Das lässt sich nicht rückgängig machen.')) return;
+  const { data, error } = await sb.from('einsaetze').delete().eq('id', p.id).select('id');
+  if (error || !data || !data.length) { showToast('❌ Löschen fehlgeschlagen' + (error ? ': ' + error.message : ' (keine Berechtigung)'), '#c62828'); return; }
+  showToast('🗑️ Protokoll gelöscht', '#333');
+  await ladeProtokolle();
+});
+function oeffnePeEdit(p) {
+  peId = p.id;
+  $('pe-datum').value = p.datum || '';
+  $('pe-ort').value = p.einsatzort || '';
+  $('pe-wetter').value = p.wetter || '';
+  $('pe-flaeche').value = p.flaeche_ha ?? '';
+  $('pe-flugzeit').value = p.flugzeit_min ?? '';
+  $('pe-kitze').value = p.kitze_gerettet ?? 0;
+  $('pe-ricken').value = p.ricken ?? 0;
+  $('pe-boecke').value = p.boecke ?? 0;
+  $('pe-fasane').value = p.fasane ?? 0;
+  $('pe-hasen').value = p.hasen ?? 0;
+  $('pe-kaninchen').value = p.kaninchen ?? 0;
+  $('pe-sonst').value = p.sonst_wild ?? 0;
+  $('pe-paechter').value = p.paechter_text || '';
+  $('pe-bemerk').value = p.bemerkungen || '';
+  oeffne('pe-overlay');
+}
+async function speicherePe() {
+  const datum = $('pe-datum').value, ort = $('pe-ort').value.trim(), wetter = $('pe-wetter').value;
+  const flaeche = $('pe-flaeche').value, flugzeit = $('pe-flugzeit').value;
+  if (!datum || !ort || !wetter || flaeche === '' || flugzeit === '') { showToast('⚠️ ' + WETTER_HINWEIS, '#E65100'); return; }
+  const zahl = id => Math.max(0, parseInt($(id).value, 10) || 0);
+  const { data, error } = await sb.from('einsaetze').update({
+    datum, einsatzort: ort, wetter,
+    flaeche_ha: Number(flaeche), flugzeit_min: parseInt(flugzeit, 10),
+    kitze_gerettet: zahl('pe-kitze'), ricken: zahl('pe-ricken'), boecke: zahl('pe-boecke'),
+    fasane: zahl('pe-fasane'), hasen: zahl('pe-hasen'), kaninchen: zahl('pe-kaninchen'), sonst_wild: zahl('pe-sonst'),
+    paechter_text: $('pe-paechter').value.trim() || null,
+    bemerkungen: $('pe-bemerk').value.trim() || null
+  }).eq('id', peId).select('id');
+  if (error || !data || !data.length) { showToast('❌ Speichern fehlgeschlagen' + (error ? ': ' + error.message : ' (keine Berechtigung)'), '#c62828'); return; }
+  schliesse('pe-overlay');
+  showToast('✅ Protokoll gespeichert', '#4CAF50');
+  await ladeProtokolle();
+}
+
+// ── Drohnen ────────────────────────────────────────────────────────────
+let drohnenListe = [];
+async function oeffneDrohnen() {
+  if (!aktiv) { showToast('Bitte zuerst einen Hegering wählen', '#E65100'); return; }
+  $('dr-titel').textContent = '🛸 Drohnen · Hegering ' + aktiv.name;
+  $('dr-add').style.display = darfRevierBearbeiten() ? '' : 'none';
+  $('dr-liste').innerHTML = '<div class="hint">Wird geladen …</div>';
+  oeffne('drohnen-overlay');
+  await ladeDrohnen();
+}
+async function ladeDrohnen() {
+  const { data, error } = await sb.from('drohnen')
+    .select('id, name, hinweis, standort_person_id, aktualisiert_am, aktualisiert:personen!aktualisiert_von(anzeigename)')
+    .eq('hegering_id', aktiv.id)
+    .order('name');
+  if (error) { $('dr-liste').innerHTML = ''; showToast('⚠️ Drohnen konnten nicht geladen werden: ' + error.message, '#E65100'); return; }
+  drohnenListe = data || [];
+  zeichneDrohnen();
+}
+function heimatPiloten() {
+  return (window.personenListe || []).filter(p => p.heimat_hegering_id === aktiv.id);
+}
+function zeichneDrohnen() {
+  if (!drohnenListe.length) { $('dr-liste').innerHTML = '<div class="hint">Noch keine Drohne angelegt.</div>'; return; }
+  const admin = darfRevierBearbeiten();
+  const piloten = heimatPiloten();
+  $('dr-liste').innerHTML = drohnenListe.map(d => {
+    const zuletzt = d.aktualisiert_am ? new Date(d.aktualisiert_am).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '';
+    const von = d.aktualisiert && d.aktualisiert.anzeigename ? d.aktualisiert.anzeigename : '–';
+    const standortListe = piloten.map(p =>
+      `<label class="chk"><input type="checkbox" class="dr-pilot" value="${escapeHtml(p.id)}" ${d.standort_person_id === p.id ? 'checked' : ''}> ${escapeHtml(p.anzeigename)}</label>`).join('')
+      || '<div class="hint">Keine Piloten mit Heimat-Hegering dieses Hegerings.</div>';
+    const aktionen = `<button type="button" class="kitz-toggle" data-aktion="speichern">💾 Speichern</button>` +
+      (admin ? `<button type="button" class="kitz-toggle" data-aktion="umbenennen">✏️ Umbenennen</button><button type="button" class="ap-del" data-aktion="entfernen">🗑️ Entfernen</button>` : '');
+    return `<div class="pr-karte" data-drohne="${escapeHtml(d.id)}">` +
+      `<div class="pr-kopf">🛸 ${escapeHtml(d.name)}</div>` +
+      `<div class="pr-meta">Zuletzt geändert von ${escapeHtml(von)}${zuletzt ? ' · ' + escapeHtml(zuletzt) : ''}</div>` +
+      `<label style="margin-top:8px">Standort: Pilot ankreuzen</label>` +
+      `<div class="checklist dr-piloten">${standortListe}</div>` +
+      `<label style="margin-top:8px">Hinweis (Freitext)</label>` +
+      `<input type="text" class="dr-hinweis" value="${escapeHtml(d.hinweis || '')}" placeholder="z. B. Flur bei Jana, Tür per Fernzugriff" />` +
+      `<div class="pr-aktionen">${aktionen}</div>` +
+      `</div>`;
+  }).join('');
+}
+// Standort-Auswahl: höchstens ein Pilot gleichzeitig
+$('dr-liste').addEventListener('change', e => {
+  if (!e.target.classList.contains('dr-pilot') || !e.target.checked) return;
+  e.target.closest('.dr-piloten').querySelectorAll('.dr-pilot').forEach(c => { if (c !== e.target) c.checked = false; });
+});
+$('dr-liste').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-aktion]');
+  if (!b) return;
+  const karte = b.closest('[data-drohne]');
+  const id = karte.dataset.drohne;
+  const d = drohnenListe.find(x => x.id === id);
+  if (!d) return;
+  if (b.dataset.aktion === 'speichern') {
+    const angekreuzt = karte.querySelector('.dr-pilot:checked');
+    const hinweis = karte.querySelector('.dr-hinweis').value.trim() || null;
+    const { data, error } = await sb.from('drohnen')
+      .update({ standort_person_id: angekreuzt ? angekreuzt.value : null, hinweis })
+      .eq('id', id).select('id');
+    if (error || !data || !data.length) { showToast('❌ Speichern fehlgeschlagen' + (error ? ': ' + error.message : ''), '#c62828'); return; }
+    showToast('✅ Drohne gespeichert', '#4CAF50');
+    await ladeDrohnen();
+    return;
+  }
+  if (!darfRevierBearbeiten()) return;
+  if (b.dataset.aktion === 'umbenennen') {
+    const neu = (prompt('Neuer Name der Drohne:', d.name) || '').trim();
+    if (!neu || neu === d.name) return;
+    const { data, error } = await sb.from('drohnen').update({ name: neu }).eq('id', id).select('id');
+    if (error || !data || !data.length) { showToast('❌ Umbenennen fehlgeschlagen' + (error ? ': ' + error.message : ''), '#c62828'); return; }
+    await ladeDrohnen();
+    return;
+  }
+  if (b.dataset.aktion === 'entfernen') {
+    if (!confirm(`Drohne „${d.name}“ wirklich entfernen?`)) return;
+    const { data, error } = await sb.from('drohnen').delete().eq('id', id).select('id');
+    if (error || !data || !data.length) { showToast('❌ Entfernen fehlgeschlagen' + (error ? ': ' + error.message : ''), '#c62828'); return; }
+    showToast('🗑️ Drohne entfernt', '#333');
+    await ladeDrohnen();
+  }
+});
+async function drohneAnlegen() {
+  const name = $('dr-neu-name').value.trim();
+  if (!name) { showToast('⚠️ Bitte einen Namen eingeben', '#E65100'); return; }
+  const { error } = await sb.from('drohnen').insert({ hegering_id: aktiv.id, name });
+  if (error) { showToast('❌ Anlegen fehlgeschlagen: ' + error.message, '#c62828'); return; }
+  $('dr-neu-name').value = '';
+  showToast('✅ Drohne angelegt', '#4CAF50');
+  await ladeDrohnen();
+}
 
 // ── Profil ────────────────────────────────────────────────────────────
 function oeffneProfil() {
