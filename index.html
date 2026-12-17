@@ -475,7 +475,7 @@ function zeichneReviere() {
       const { id, name, farbe } = feature.properties;
       const center = layer.getBounds().getCenter();
       L.marker(center, { interactive: false, icon: L.divIcon({ className: '', html: `<div style="background:${farbe};color:#fff;font-weight:800;font-size:12px;padding:3px 9px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,0.6);">${escapeHtml(name)}</div>` }) }).addTo(revierLayer);
-      layer.on('click', () => oeffneRevierDialog(id));
+      layer.on('click', () => { if (nachtragActive) return; oeffneRevierDialog(id); });
     }
   });
   geo.addTo(revierLayer);
@@ -905,6 +905,8 @@ async function ladeAnsprechpartner() {
 function oeffneRevierDialog(revierId) {
   const r = reviere.find(x => x.id === revierId);
   if (!r) return;
+  // Kein Revier-Dialog, solange Nachtrag-Modus läuft oder ein anderes Fenster offen ist
+  if (nachtragActive || document.querySelector('.overlay.open')) return;
   rdRevierId = revierId;
   rdBearbeiten = false;
   setRevierInfo(r.name, r.farbe);
