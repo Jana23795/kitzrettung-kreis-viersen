@@ -1423,7 +1423,7 @@ async function oeffneBenutzer() {
     showToast('⚠️ Benutzer konnten nicht geladen werden: ' + fehlerText(p.error || a.error), '#E65100');
     return;
   }
-  bnPersonen = p.data || [];
+  bnPersonen = (p.data || []).filter(x => x.user_id); // nur Personen mit Konto (angemeldet/registriert)
   bnObmann = new Set((a.data || []).map(x => x.person_id + '|' + x.hegering_id));
   zeichneBenutzer();
 }
