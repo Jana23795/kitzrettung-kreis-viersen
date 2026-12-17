@@ -101,6 +101,16 @@
   .pr-meta { font-size: 12px; color: #aaa; margin-top: 3px; }
   .pr-aktionen { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   .fb-bild { max-width: 100%; border-radius: 8px; border: 1px solid #444; margin-top: 6px; cursor: zoom-in; }
+  #menu-btn { position: absolute; top: calc(var(--hdr-h, 90px) + 10px); right: 10px; z-index: 1200; background: rgba(20,20,20,0.85); color: #fff; border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; padding: 10px 12px; font-size: 12px; font-weight: 800; cursor: pointer; }
+  #side-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 2900; }
+  #side-backdrop.open { display: block; }
+  #side-menu { position: fixed; top: 0; right: 0; bottom: 0; width: min(300px, 85vw); background: #1e1e1e; border-left: 2px solid #4CAF50; z-index: 3000; transform: translateX(100%); transition: transform 0.25s ease; display: flex; flex-direction: column; padding: 14px; overflow-y: auto; box-shadow: -6px 0 20px rgba(0,0,0,0.5); }
+  #side-menu.open { transform: translateX(0); }
+  #side-menu h2 { font-size: 16px; color: #4CAF50; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+  .side-item { display: block; width: 100%; text-align: left; background: #2a2a2a; color: #fff; border: 1px solid #444; border-radius: 10px; padding: 12px 14px; font-size: 14px; font-weight: 700; cursor: pointer; margin-bottom: 8px; min-height: 44px; }
+  .side-item:active { transform: scale(0.98); }
+  .side-item:focus-visible, #menu-btn:focus-visible { outline: 2px solid #81C784; outline-offset: 2px; }
+  .pwa-schritte { margin: 6px 0 10px 20px; font-size: 13px; line-height: 1.5; color: #ddd; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   .leaflet-popup-content-wrapper { background: #1a1a1a; color: #fff; border: 2px solid #4CAF50; border-radius: 10px; }
   .leaflet-popup-tip { background: #1a1a1a; }
@@ -136,6 +146,17 @@
   <div class="revier-sub" id="revier-sub">GPS aktivieren, um das Revier zu ermitteln</div>
 </div>
 
+<button id="menu-btn" type="button" aria-haspopup="dialog" aria-controls="side-menu" onclick="menuAuf()">☰ Menü</button>
+<div id="side-backdrop" onclick="menuZu()"></div>
+<aside id="side-menu" aria-label="Menü" aria-hidden="true">
+  <h2>☰ Menü <button class="hdr-btn" type="button" onclick="menuZu()" aria-label="Menü schließen">✕</button></h2>
+  <button class="side-item" type="button" onclick="menuAktion(oeffneProtokolle)">📚 Protokolle</button>
+  <button class="side-item" type="button" onclick="menuAktion(oeffneDrohnen)">🛸 Drohnen</button>
+  <button class="side-item" type="button" onclick="menuAktion(oeffneFeedback)">💬 Feedback senden</button>
+  <button class="side-item" type="button" id="fb-admin-btn" onclick="menuAktion(oeffneFeedbackListe)" style="display:none">📥 Feedback-Liste</button>
+  <button class="side-item" type="button" onclick="menuAktion(oeffnePwaHinweis)">📲 App installieren</button>
+</aside>
+
 <div id="bottom-bar">
   <div id="main-btns">
     <button id="kitz-btn" onclick="oeffneMeldung()">🦌 Kitz gefunden!</button>
@@ -143,12 +164,33 @@
   </div>
   <div id="secondary-btns">
     <div id="kitz-toggles" class="kitz-toggles"></div>
-    <button class="kitz-toggle" type="button" id="prot-btn" onclick="oeffneProtokolle()">📚 Protokolle</button>
-    <button class="kitz-toggle" type="button" id="dr-btn" onclick="oeffneDrohnen()">🛸 Drohnen</button>
-    <button class="kitz-toggle" type="button" id="fb-btn" onclick="oeffneFeedback()">💬 Feedback</button>
-    <button class="kitz-toggle" type="button" id="fb-admin-btn" onclick="oeffneFeedbackListe()" style="display:none">📥 Feedback-Liste</button>
     <button id="kitz-refresh-btn" onclick="refreshKitzFunde()">↻ Aktualisieren</button>
     <button id="kitz-add-btn" onclick="startKitzNachtrag()">➕ Nachtragen</button>
+  </div>
+</div>
+
+<!-- App installieren (beim ersten Login und über das Menü) -->
+<div id="pwa-overlay" class="overlay">
+  <div class="modal">
+    <h2>📲 Kitzrettung als App auf dem Handy</h2>
+    <div class="hint" style="text-align:center;margin-bottom:10px">Dann startest du die App direkt vom Startbildschirm, wie eine normale App.</div>
+    <div id="pwa-direkt" style="display:none;margin-bottom:12px"><button class="btn-primary" type="button" style="width:100%" onclick="pwaJetztInstallieren()">📲 Jetzt installieren</button></div>
+    <div class="form-section">🍎 iPhone (Safari)</div>
+    <ol class="pwa-schritte">
+      <li>Unten in der Mitte auf das Teilen-Symbol tippen (Quadrat mit Pfeil nach oben).</li>
+      <li>In der Liste nach unten scrollen und <b>„Zum Home-Bildschirm“</b> wählen.</li>
+      <li>Oben rechts auf <b>„Hinzufügen“</b> tippen.</li>
+    </ol>
+    <div class="form-section">🤖 Android (Chrome)</div>
+    <ol class="pwa-schritte">
+      <li>Oben rechts auf die drei Punkte ⋮ tippen.</li>
+      <li><b>„App installieren“</b> oder <b>„Zum Startbildschirm hinzufügen“</b> wählen.</li>
+      <li>Mit <b>„Installieren“</b> bestätigen.</li>
+    </ol>
+    <div class="hint">Die App bitte in Safari (iPhone) bzw. Chrome (Android) öffnen, sonst fehlt die Option. Die Anleitung findest du jederzeit im Menü unter „App installieren“.</div>
+    <div class="btn-row" style="margin-top:12px">
+      <button class="btn-primary" type="button" onclick="pwaSchliessen()">Verstanden</button>
+    </div>
   </div>
 </div>
 
@@ -694,6 +736,7 @@ async function handleSession(session) {
     await ladePersonen();
     await ladeAdminRechte();
     await wechselHegering(start.id);
+    if (pwaHinweisNoetig()) pwaHinweisZeigen();
   } catch (err) {
     showToast('⚠️ Daten konnten nicht geladen werden: ' + fehlerText(err), '#c62828');
   }
@@ -1326,6 +1369,54 @@ async function drohneAnlegen() {
   $('dr-neu-name').value = '';
   showToast('✅ Drohne angelegt', '#4CAF50');
   await ladeDrohnen();
+}
+
+// ── Seitenmenü (rechts) ─────────────────────────────────────────────────
+function menuAuf() {
+  $('side-menu').classList.add('open');
+  $('side-menu').setAttribute('aria-hidden', 'false');
+  $('side-backdrop').classList.add('open');
+  const erster = [...$('side-menu').querySelectorAll('.side-item')].find(b => b.offsetParent !== null);
+  if (erster) erster.focus();
+}
+function menuZu() {
+  $('side-menu').classList.remove('open');
+  $('side-menu').setAttribute('aria-hidden', 'true');
+  $('side-backdrop').classList.remove('open');
+}
+function menuAktion(fn) { menuZu(); fn(); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') menuZu(); });
+
+// ── App-Installation (PWA) ──────────────────────────────────────────────
+const PWA_KEY = 'kitzPwaHinweisGesehen';
+let pwaInstallEvent = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pwaInstallEvent = e; });
+window.addEventListener('appinstalled', () => { pwaInstallEvent = null; });
+function pwaIstInstalliert() {
+  return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+function pwaHinweisNoetig() {
+  try { return !localStorage.getItem(PWA_KEY); } catch (e) { return false; }
+}
+function pwaHinweisZeigen() {
+  if (pwaIstInstalliert()) return;
+  $('pwa-direkt').style.display = pwaInstallEvent ? '' : 'none';
+  oeffne('pwa-overlay');
+}
+function oeffnePwaHinweis() {
+  if (pwaIstInstalliert()) { showToast('✅ Die App läuft bereits als installierte App', '#4CAF50'); return; }
+  pwaHinweisZeigen();
+}
+function pwaSchliessen() {
+  schliesse('pwa-overlay');
+  try { localStorage.setItem(PWA_KEY, '1'); } catch (e) {}
+}
+async function pwaJetztInstallieren() {
+  if (!pwaInstallEvent) return;
+  pwaInstallEvent.prompt();
+  const wahl = await pwaInstallEvent.userChoice;
+  pwaInstallEvent = null;
+  if (wahl.outcome === 'accepted') { pwaSchliessen(); showToast('✅ App wird installiert', '#4CAF50'); }
 }
 
 // ── Feedback ───────────────────────────────────────────────────────────
