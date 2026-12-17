@@ -29,15 +29,14 @@
   #map { flex: 1; }
   #map-controls { position: absolute; top: calc(var(--hdr-h, 90px) + 10px); left: 10px; z-index: 1200; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
   #map-controls .map-btn { pointer-events: all; background: rgba(20,20,20,0.85); color: #fff; border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; padding: 10px 12px; font-size: 12px; font-weight: 800; cursor: pointer; min-width: 140px; text-align: left; }
-  #info-box { position: absolute; bottom: calc(var(--bar-h, 150px) + 8px); left: 50%; transform: translateX(-50%); background: rgba(20,20,20,0.93); border: 2px solid #4CAF50; border-radius: 12px; padding: 10px 18px; text-align: center; z-index: 1000; min-width: 200px; max-width: 300px; pointer-events: none; }
+  #info-box { position: relative; margin-bottom: 8px; background: rgba(20,20,20,0.93); border: 2px solid #4CAF50; border-radius: 12px; padding: 10px 18px; text-align: center; z-index: 1000; min-width: 200px; max-width: 300px; pointer-events: none; }
   #info-box .revier-name { font-size: 18px; font-weight: 800; color: #4CAF50; }
   #info-box .revier-sub { font-size: 11px; color: #aaa; margin-top: 2px; }
   #bottom-bar { position: absolute; bottom: 0; left: 0; right: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; padding-bottom: 12px; pointer-events: none; }
   #main-btns { display: flex; gap: 10px; pointer-events: all; flex-wrap: wrap; justify-content: center; }
-  #secondary-btns { display: flex; gap: 8px; pointer-events: all; flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding: 0 12px 2px; scrollbar-width: none; }
-  #secondary-btns::-webkit-scrollbar { display: none; }
+  #secondary-btns { display: flex; gap: 8px; pointer-events: all; flex-wrap: wrap; justify-content: center; max-width: 100%; padding: 0 12px; }
   #secondary-btns .kitz-toggles { display: contents; }
-  #secondary-btns button { flex: 0 0 auto; white-space: nowrap; }
+  #secondary-btns button { white-space: nowrap; }
   #main-btns { margin-bottom: 8px; }
   #kitz-btn, #einsatz-btn { color: #fff; border: none; border-radius: 50px; padding: 13px 20px; font-size: 14px; font-weight: 800; cursor: pointer; }
   #kitz-btn { background: #E65100; box-shadow: 0 4px 15px rgba(230,81,0,0.5); }
@@ -145,10 +144,6 @@
   <button class="map-btn" onclick="locateMe()">📍 Wo bin ich?</button>
 </div>
 
-<div id="info-box">
-  <div class="revier-name" id="revier-name">Standort unbekannt</div>
-  <div class="revier-sub" id="revier-sub">GPS aktivieren, um das Revier zu ermitteln</div>
-</div>
 
 <button id="menu-btn" type="button" aria-haspopup="dialog" aria-controls="side-menu" onclick="menuAuf()">☰ Menü</button>
 <div id="side-backdrop" onclick="menuZu()"></div>
@@ -158,10 +153,16 @@
   <button class="side-item" type="button" onclick="menuAktion(oeffneDrohnen)">🛸 Drohnen</button>
   <button class="side-item" type="button" onclick="menuAktion(oeffneFeedback)">💬 Feedback senden</button>
   <button class="side-item" type="button" id="fb-admin-btn" onclick="menuAktion(oeffneFeedbackListe)" style="display:none">📥 Feedback-Liste</button>
+  <button class="side-item" type="button" id="bn-menu-btn" onclick="menuAktion(oeffneBenutzer)" style="display:none">👥 Benutzer & Obleute</button>
   <button class="side-item" type="button" onclick="menuAktion(oeffnePwaHinweis)">📲 App installieren</button>
 </aside>
 
 <div id="bottom-bar">
+<div id="info-box">
+  <div class="revier-name" id="revier-name">Standort unbekannt</div>
+  <div class="revier-sub" id="revier-sub">GPS aktivieren, um das Revier zu ermitteln</div>
+</div>
+
   <div id="main-btns">
     <button id="kitz-btn" onclick="oeffneMeldung()">🦌 Kitz gefunden!</button>
     <button id="einsatz-btn" onclick="oeffneEinsatz()">📋 Einsatz eintragen</button>
@@ -170,6 +171,18 @@
     <div id="kitz-toggles" class="kitz-toggles"></div>
     <button id="kitz-refresh-btn" onclick="refreshKitzFunde()">↻ Aktualisieren</button>
     <button id="kitz-add-btn" onclick="startKitzNachtrag()">➕ Nachtragen</button>
+  </div>
+</div>
+
+<!-- Benutzer & Obleute (nur globaler Admin) -->
+<div id="bn-overlay" class="overlay">
+  <div class="modal wide">
+    <h2>👥 Benutzer & Obleute</h2>
+    <div class="hint" style="text-align:center;margin-bottom:8px">Nur für den globalen Admin sichtbar</div>
+    <label>Hegering</label>
+    <select id="bn-hegering"></select>
+    <div id="bn-liste" style="margin-top:8px"></div>
+    <button class="btn-cancel" type="button" style="width:100%;margin-top:10px" onclick="schliesse('bn-overlay')">Schließen</button>
   </div>
 </div>
 
@@ -729,6 +742,7 @@ async function handleSession(session) {
 
   schliesseAuth();
   $('fb-admin-btn').style.display = me.rolle === 'admin' ? '' : 'none';
+  $('bn-menu-btn').style.display = me.rolle === 'admin' ? '' : 'none';
   $('user-label').textContent = me.anzeigename;
   try {
     const { data: hd, error: he } = await sb.from('hegeringe').select('id, name').order('name');
@@ -1391,6 +1405,88 @@ function menuZu() {
 function menuAktion(fn) { menuZu(); fn(); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') menuZu(); });
 
+// ── Benutzer & Obleute (nur globaler Admin) ─────────────────────────
+let bnPersonen = [];
+let bnObmann = new Set();   // "personId|hegeringId"
+async function oeffneBenutzer() {
+  if (!me || me.rolle !== 'admin') return;
+  $('bn-hegering').innerHTML = hegeringe.map(h => `<option value="${h.id}">${escapeHtml(h.name)}</option>`).join('');
+  $('bn-hegering').value = aktiv ? aktiv.id : '';
+  $('bn-liste').innerHTML = '<div class="hint">Wird geladen …</div>';
+  oeffne('bn-overlay');
+  const [p, a] = await Promise.all([
+    sb.from('personen').select('id, anzeigename, rolle, user_id').order('anzeigename'),
+    sb.from('hegering_admins').select('person_id, hegering_id')
+  ]);
+  if (p.error || a.error) {
+    $('bn-liste').innerHTML = '';
+    showToast('⚠️ Benutzer konnten nicht geladen werden: ' + fehlerText(p.error || a.error), '#E65100');
+    return;
+  }
+  bnPersonen = p.data || [];
+  bnObmann = new Set((a.data || []).map(x => x.person_id + '|' + x.hegering_id));
+  zeichneBenutzer();
+}
+function zeichneBenutzer() {
+  const hid = $('bn-hegering').value;
+  if (!bnPersonen.length) { $('bn-liste').innerHTML = '<div class="hint">Keine Benutzer gefunden.</div>'; return; }
+  $('bn-liste').innerHTML = bnPersonen.map(p => {
+    const id = escapeHtml(p.id);
+    const obmann = bnObmann.has(p.id + '|' + hid);
+    const rolle = p.rolle === 'admin'
+      ? '<span class="hint">Globaler Admin</span>'
+      : `<select class="bn-rolle" data-id="${id}" aria-label="Rolle von ${escapeHtml(p.anzeigename)}">` +
+        `<option value="gast" ${p.rolle === 'gast' ? 'selected' : ''}>Gast (kein Zugriff)</option>` +
+        `<option value="pilot" ${p.rolle === 'pilot' ? 'selected' : ''}>Pilot</option></select>`;
+    return `<div class="pr-karte">` +
+      `<div class="pr-kopf">${escapeHtml(p.anzeigename)}${p.user_id ? '' : ' · <span class="hint">ohne Konto</span>'}</div>` +
+      `<div class="pr-aktionen" style="align-items:center">${rolle}` +
+      `<label class="chk"><input type="checkbox" class="bn-obmann" data-id="${id}" ${obmann ? 'checked' : ''}> Hegering-Admin (Obmann)</label></div>` +
+      `</div>`;
+  }).join('');
+}
+$('bn-hegering').addEventListener('change', zeichneBenutzer);
+$('bn-liste').addEventListener('change', async e => {
+  const t = e.target;
+  const hid = $('bn-hegering').value;
+  if (t.classList.contains('bn-obmann')) {
+    const pid = t.dataset.id, an = t.checked;
+    const person = bnPersonen.find(x => x.id === pid);
+    const res = an
+      ? await sb.from('hegering_admins').insert({ person_id: pid, hegering_id: hid }).select('person_id')
+      : await sb.from('hegering_admins').delete().eq('person_id', pid).eq('hegering_id', hid).select('person_id');
+    if (res.error || !res.data || !res.data.length) {
+      t.checked = !an;
+      showToast('❌ Änderung fehlgeschlagen' + (res.error ? ': ' + res.error.message : ''), '#c62828');
+      return;
+    }
+    if (an) bnObmann.add(pid + '|' + hid); else bnObmann.delete(pid + '|' + hid);
+    // Obleute brauchen die Rolle Pilot, sonst sehen sie keine Daten
+    if (an && person && person.rolle === 'gast') {
+      const { error } = await sb.from('personen').update({ rolle: 'pilot' }).eq('id', pid);
+      if (error) showToast('⚠️ Rolle konnte nicht auf Pilot gesetzt werden: ' + error.message, '#E65100');
+      else { person.rolle = 'pilot'; showToast('✅ Obmann eingetragen und als Pilot freigeschaltet', '#4CAF50'); }
+    } else {
+      showToast('✅ Gespeichert', '#4CAF50');
+    }
+    zeichneBenutzer();
+    return;
+  }
+  if (t.classList.contains('bn-rolle')) {
+    const pid = t.dataset.id;
+    const person = bnPersonen.find(x => x.id === pid);
+    const { data, error } = await sb.from('personen').update({ rolle: t.value }).eq('id', pid).select('id');
+    if (error || !data || !data.length) {
+      t.value = person.rolle;
+      showToast('❌ Rolle konnte nicht gespeichert werden' + (error ? ': ' + error.message : ''), '#c62828');
+      return;
+    }
+    person.rolle = t.value;
+    showToast('✅ Rolle gespeichert', '#4CAF50');
+    zeichneBenutzer();
+  }
+});
+
 // ── App-Installation (PWA) ──────────────────────────────────────────────
 const PWA_KEY = 'kitzPwaHinweisGesehen';
 let pwaInstallEvent = null;
@@ -1562,10 +1658,6 @@ function initHeaderHoehe() {
 }
 window.addEventListener('resize', initHeaderHoehe);
 initHeaderHoehe();
-function initBarHoehe() { document.documentElement.style.setProperty('--bar-h', $('bottom-bar').offsetHeight + 'px'); }
-if (window.ResizeObserver) new ResizeObserver(initBarHoehe).observe($('bottom-bar'));
-window.addEventListener('resize', initBarHoehe);
-initBarHoehe();
 
 $('hegering-select').addEventListener('change', e => wechselHegering(e.target.value));
 
